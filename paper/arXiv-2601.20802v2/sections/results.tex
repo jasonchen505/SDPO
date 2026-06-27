@@ -1,0 +1,232 @@
+\section{Learning with Rich Environment Feedback}\label{sec:results}
+
+We next evaluate SDPO on coding tasks.
+Coding is a canonical example of an RL environment that provides rich feedback, such as runtime errors and failed unit tests.
+Learning to solve these coding problems requires strong credit assignment since the student must identify its precise mistakes to avoid repeating them in the future.
+LiveCodeBench~\citep[LCB;][]{jain2024livecodebench} provides a set of contest-style coding problems, ranging from simple to competition-level.
+We restrict our evaluation to the most recent LCBv6 subset of LCB, which contains 131 questions released between February and May 2025.
+We consider a setting with public and private unit tests, common for code contests and coding platforms like LeetCode, where the public tests are used for evaluation during training and the private tests are used for validation~\citep{chen2022codet,le2022coderl,el2025competitive,samadi2025scaling}.\smash{\footnotemark}\footnotetext{We select public tests as a 50\% random subset of private tests.}
+
+We use the Qwen3~\citep{yang2025qwen3} model family for our experiments, with Qwen3-8B as default unless otherwise specified.
+We report the average accuracy over 4 rollouts and use the same GRPO baseline as outlined in \cref{sec:gen_results:setting}.
+
+\paragraph{Results.}
+
+\Cref{fig:main} compares the learning curves of SDPO and GRPO on LCBv6.
+We find that SDPO achieves a substantially higher final accuracy (48.8\%) than GRPO (41.2\%) while also outperforming the strongest instruct models on the public LCBv6 leaderboard:\smash{\footnotemark}\footnotetext{On the public leaderboard, the LCBv6 subset can be obtained by selecting February to May 2025.} Claude~Sonnet~4 (40.5\%) and Claude~Opus~4 (39.7\%).
+Furthermore, SDPO reaches the final accuracy of GRPO in $4\times$ fewer generations.
+We include an extended comparison to other RLVR baselines that perform similarly to GRPO in \cref{tab:baselines} in the appendix.
+Differentiating between the easy, medium, and hard questions of LCB, we find that SDPO particularly improves over GRPO in solving medium and hard questions~(cf.~\cref{fig:by_difficulty} in the appendix).
+
+\subsection{Self-distillation benefits from stronger models}
+
+\begin{figure}
+  \centering
+  \vspace{-1ex}
+  \incplt[0.7\textwidth]{model_scaling}
+  \vspace{-2ex}
+  \caption{\textbf{SDPO improves with model size.} We compare the final LCBv6 validation accuracy of SDPO and GRPO at train step 80, across model sizes from Qwen3.
+  The ability of SDPO's teacher to perform accurate retrospection appears to be an emergent phenomenon with scale.
+  We include an additional scaling study with Qwen2.5-Instruct in the appendix~(cf.~\cref{fig:model_scaling_qwen25}) which further supports this finding.
+  Error bars indicate the standard error across 3 seeds.}
+  \label{fig:model_scaling}
+\end{figure}
+
+A central question for our work is whether SDPO is sensitive to the in-context learning ability of the base model.
+Intuitively, we expect that SDPO benefits from a strong in-context learner, since this enables the teacher to perform more accurate retrospection.
+
+To answer this question, we perform a scaling study with different model sizes from the Qwen3~\citep{yang2025qwen3} family.
+As shown by extensive prior work, the ability to learn in-context increases with model size~\citep[e.g.,][]{brown2020language}.
+As depicted in \cref{fig:model_scaling}, SDPO significantly outperforms GRPO on larger models while only slightly improving over GRPO on smaller models.
+To determine whether SDPO can also underperform GRPO on a model weaker than Qwen3-0.6B, we performed an additional scaling study with Qwen2.5-Instruct~\citep{qwen2024qwen25}.
+While outperforming GRPO with Qwen2.5-7B and performing similarly with Qwen2.5-8B, we find that SDPO underperforms GRPO on Qwen2.5-1.5B, as seen in \cref{fig:model_scaling_qwen25} in \cref{sec:ablations}.
+
+\begin{takeaway}
+    Our results suggest that the marginal improvement of SDPO over GRPO is tightly coupled with the strength of the base model, and motivates future study on models stronger than Qwen3-8B.
+    In the same way that in-context learning is an emergent phenomenon with scale, the self-teacher's ability to perform accurate retrospection in SDPO appears to be emergent with scale.\looseness=-1
+\end{takeaway}
+
+\subsection{Self-distillation performs dense credit assignment}
+
+\begin{wrapfigure}{r}{0.6\textwidth}
+  \vspace{-\baselineskip}
+  \centering
+  \vspace{-1ex}
+  \includegraphics[width=0.6\textwidth]{figures/sdpo-schematic-v5-grid-shorter.pdf}
+  \vspace{-4ex}
+  \caption{Dense credit assignment in SDPO in the example from \cref{fig:sdpo}. Shown in blue are tokens which become more likely under the self-teacher. The self-teacher identifies how the returned range has to be modified so that it does not contain \texttt{n}.}
+  \label{fig:logit_level}
+  \vspace{-1\baselineskip}
+\end{wrapfigure}
+
+Whereas GRPO assigns a constant advantage to each generated token, SDPO assigns an individual advantage to \emph{each possible next token} along the generated sequence based on the agreement of student and teacher.
+At each position $t$ in the generated sequence $y$, there are $|\mathcal{V}|$ possible next tokens where $\mathcal{V}$ is the vocabulary.
+In distillation, this level is typically called the \emph{logit-level} since it corresponds to the logits of the model.
+In practice, we approximate the full next-token distribution by the top-$K$ tokens plus the tail, and as such, SDPO assigns $|y| \cdot (K+1)$ unique advantages per sequence.
+This is illustrated in \cref{fig:logit_level} and allows SDPO to perform dense credit assignment.
+
+A natural question is whether the performance gains of SDPO are due to leveraging rich feedback in RLRF or due to the dense credit assignment of SDPO.
+To answer this question, we ablate the performance of SDPO in three configurations: \begin{itemize}
+  \item \textbf{Logit-level SDPO:} credit assignment over the 100 most likely tokens (under the student) at each position.
+  \item \textbf{Token-level SDPO:} credit assignment over the most likely token at each position.
+  \item \textbf{Sequence-level SDPO:} We compute SDPO advantages for all generated tokens and average them to produce a single scalar advantage per sequence (as in GRPO). This does not perform denser credit assignment than GRPO but still leverages the rich feedback~$f$.
+\end{itemize}
+As shown in \figref{fig:teacher_bootstrap}{left}, the dense credit assignment of logit-level SDPO leads to significant performance gains over token-level SDPO and sequence-level SDPO.
+Nevertheless, even sequence-level SDPO outperforms GRPO, indicating that leveraging rich feedback in RLRF can lead to substantial gains over RLVR methods even without dense credit assignment.
+
+\subsection{The self-teacher improves during training}
+
+\begin{figure}
+    \centering
+    \vspace{-1ex}
+    \incplt[\textwidth]{teacher_bootstrap}
+    \vspace{-3ex}
+    \caption{\textbf{Left:~Rich feedback in RLRF and dense credit assignment of SDPO are complementary.} We compare logit-level, token-level, and sequence-level SDPO advantages to GRPO. While denser credit assignment in SDPO is beneficial (logit-level > token-level > sequence-level), even sequence-level SDPO significantly outperforms GRPO due to leveraging the rich feedback. Error bars indicate the standard error across 3 seeds. \textbf{Right:~The self-teacher improves during training.} We display the generative accuracy of the self-teacher compared to student on the current training batch (with a rolling average over 5 steps). The final student score is taken at step 80. Notably, the performance of the student significantly surpasses the initial teacher's accuracy. Error bars indicate the standard deviation across 3 seeds.} %
+    \label{fig:teacher_bootstrap}
+\end{figure}
+
+\begin{wraptable}{r}{0.5\textwidth}
+  \vspace{-1.5\baselineskip}
+  \centering
+  \begin{tabular}{lcc}
+  \toprule
+  Teacher & Accuracy & Avg accuracy \\
+  \midrule
+  $q_\theta$ & $36.1 \pm 1.6$ & $29.8 \pm 1.3$ \\ %
+  $q_\thetaref$ & $48.8 \pm 0.7$ & $44.4 \pm 0.2$ \\ %
+  Trust-region & $\mathbf{50.6} \pm 0.9$ & $\mathbf{45.6} \pm 0.2$ \\
+  EMA & $49.3 \pm 0.3$ & $\mathbf{45.3} \pm 0.2$ \\
+  \bottomrule
+  \end{tabular}
+  \vspace{-0.5em}
+  \caption{Best/average accuracy until step 90 of various methods for teacher regularization. Trust-region and EMA teachers use $\alpha=0.01$. Training of the $q_\theta$ eventually diverges. Error ranges indicate standard errors across 3 seeds.}
+  \label{tab:teacher_regularization}
+  \vspace{-1\baselineskip}
+\end{wraptable}
+
+Contrary to standard distillation, the self-teacher in SDPO is not frozen, but updated throughout training.
+This is a critical component of SDPO, since it enables the teacher to improve over time, which means that the student can learn from a stronger target.
+To investigate whether the self-teacher improves during training, we plot the average accuracy when \emph{generating} using the self-teacher in \figref{fig:teacher_bootstrap}{right}.
+We find that the self-teacher improves significantly during training.
+Most notably, the student's accuracy surpasses the initial teacher's accuracy in later stages of training.
+This demonstrates that SDPO enables true bootstrapping of a weak model to a strong model, without the initial self-teacher's performance limiting the final student.
+
+As described in \cref{sec:stability_improvements}, SDPO uses a regularized teacher to stabilize training.
+As can be seen in \cref{tab:teacher_regularization}, a non-regularized teacher significantly underperforms the regularized teachers.
+Furthermore, trust-region and EMA teachers outperform the teacher frozen at the initial teacher's parameters, showing that the teacher improves through parameter sharing with the student.
+Yet, SDPO performs well even with a frozen teacher.
+
+
+\subsection{On-policy self-distillation avoids catastrophic forgetting}
+
+Prior work has shown that a key benefit of on-policy algorithms, such as GRPO, is that models tend not to forget previously obtained capabilities~\citep{shenfeld2025rl,chen2025retaining,lu2025onpolicydistillation}.
+This is practically desirable since it enables continual training pipelines where a model is trained sequentially on diverse tasks without the need to retrain from scratch.
+To evaluate forgetting, we test the final checkpoints of GRPO and SDPO on diverse holdout tasks: IFEval~\citep{zhou2023instruction}, which tests the ability of a model to follow precise format instructions; ArenaHard-v2~\citep{li2025crowdsourced}, which is an LLM-judged benchmark of real-world instruction-following prompts derived from LMArena~\citep{chiang2024chatbot}; and MMLU-Pro~\citep{wang2024mmlu}, which tests broad multi-task knowledge and reasoning.
+As displayed in \cref{tab:forgetting}, SDPO learns the new task while mitigating degradation of initial capabilities, overall achieving a better performance--forgetting tradeoff than GRPO.
+
+\paragraph{Off-policy self-distillation baseline.}
+
+As an additional baseline, we consider training the student via supervised fine-tuning~(SFT) on successful generations from the self-teacher~\citep{scheurer2023training,dou2024re,zhou2025expo}.\smash{\footnotemark}\footnotetext{SFT on a teacher's predictions is a standard off-policy distillation approach~\citep{kim2016sequence}.}
+This requires $2\times$ the generations of SDPO for the same number of steps, since we have to generate from both the student and the teacher.
+We report SFT on the successes of the self-teacher, which achieves a higher accuracy than also including initial successes from the student in the SFT data.
+As shown in \cref{tab:forgetting}, SFT on the self-teacher significantly underperforms SDPO on LCBv6, while leading to worse forgetting of prior capabilities.
+This mirrors prior findings on the instability of off-policy imitation~\citep[see, e.g.,][]{agarwal2024policy}.
+
+\begin{table}
+\centering
+{\setlength{\tabcolsep}{3.25pt}
+\begin{tabular}{@{}l c c c c c c@{}}
+  \toprule
+   & \multicolumn{1}{c}{Task:} & \multicolumn{5}{c}{Holdout tasks:} \\
+  \cmidrule(lr){2-2}\cmidrule(lr){3-7}
+   & LCBv6 & IFEval & \makecell{\small ArenaHard-v2\\[-2pt]\small (hard prompt)}
+   & \makecell{\small ArenaHard-v2\\[-2pt]\small (creative writing)} & MMLU-Pro & \makecell{\small \textbf{Avg.}\\[-2pt]\small (holdout)}\\
+  \midrule
+  Base & $27.9$ & ${83.9}$ & ${14.0}$ & ${13.7}$ & ${62.5}$ & ${43.5}$\\
+  \midrule
+  SFT on self-teacher & ${42.7}$ & 83.7 & 11.2 & 8.9 & 61.9 & 41.4 \\
+  GRPO & $41.2$ & $82.2$ & $12.0$ & $10.8$ & $62.3$ & $41.8$ \\
+  \textbf{SDPO} & ${48.8}$ & ${83.2}$ & ${12.3}$ & ${11.1}$ & ${62.9}$ & ${42.4}$ \\
+  \bottomrule
+\end{tabular}}
+\caption{\textbf{On-policy methods do not suffer from catastrophic forgetting.} We compare the accuracy of the final checkpoint on the training task LCBv6 and on holdout tasks IFEval, ArenaHard-v2, and MMLU-Pro. We compare to a baseline that trains directly on responses generated by the initial self-teacher with SFT. Overall, SDPO achieves the best performance--forgetting tradeoff. We include additional baseline results in \cref{tab:baselines} in the appendix.
+\looseness=-1
+}
+\label{tab:forgetting}
+\end{table}
+
+\subsection{Can GRPO and SDPO be combined?}
+
+GRPO utilizes Monte Carlo advantages, which are unbiased with respect to the objective of maximizing expected reward~$J(\theta) := \smash{\E[y\sim\pi_\theta(\cdot \mid x)]{r(y \mid x)}}$.
+In contrast, SDPO advantages are inherently biased with respect to $J(\theta)$ due to being computed from rich feedback and a self-teacher.
+This dichotomy parallels the fundamental distinction between Monte Carlo and bootstrapped advantages in RL: while the latter are biased, they typically yield lower variance~\citep{sutton1998reinforcement,schulman2015high}.
+This motivates a hybrid approach that combines reward-derived GRPO advantages with feedback-derived SDPO advantages: \begin{equation}
+  A_{i,t}^{\mathrm{SDPO+GRPO}}(\hat{y}_{i,t}) := \lambda A_{i,t}^{\mathrm{GRPO}}(\hat{y}_{i,t}) + (1-\lambda) A_{i,t}^{\mathrm{SDPO}}(\hat{y}_{i,t}), \quad \lambda \in [0,1].
+\end{equation}
+
+\begin{wrapfigure}{r}{0.5\textwidth}
+  \vspace{-4ex}
+  \centering
+  \incplt[0.5\textwidth]{gae_scaling}
+  \vspace{-2.5ex}
+  \caption{We compare the LCBv6 validation accuracy at step 80, across model sizes from Qwen3.
+  SDPO+GRPO significantly outperforms SDPO on the weaker Qwen3-0.6B, while slightly underperforming SDPO on stronger models.
+  We use $\lambda = 0.9$.
+  Error bars indicate the standard error across 3 seeds.}
+  \label{fig:gae_scaling}
+  \vspace{-7ex}
+\end{wrapfigure}
+
+As shown in \cref{fig:gae_scaling}, SDPO+GRPO appears to be more robust to weaker models than SDPO.
+Intuitively, in a weaker model such as Qwen3-0.6B, the SDPO advantages are less reliable, and hence including the GRPO advantage helps to stabilize training.
+In contrast, we find that SDPO+GRPO slightly underperforms SDPO on stronger models such as Qwen3-8B.
+This suggests that the signal of GRPO, only informed by a scalar reward, can be actively harmful with a strong initial model.
+
+\subsection{Which feedback is most informative?}
+
+To understand which type of rich feedback is most informative, we ablate the three types of feedback present in a verifiable environment like code generation: the sample solution (if a successful rollout is available in the current rollout group), the environment output (such as runtime errors), and the student's original attempt.
+
+\paragraph{Sample solutions.}
+Including a sample solution from a failed attempt's rollout group (if available) closely mirrors the group-relative advantages of GRPO.
+We emphasize that these sample solutions are always generated by the student, as in GRPO, and do not require an expert model.
+They allow for disincentivizing unsuccessful approaches if the model is already able to solve the question.
+However, unlike GRPO where all tokens receive the same negative advantage, the self-teacher can identify specific mistakes and provide feedback on how to fix them.
+
+\paragraph{Environment output.}
+The environment output describes the state of the environment after the student's attempt.
+This is complementary to sample solutions since it can provide useful signal even if the student has never solved the question before~(a setting we explore extensively in \cref{sec:ttt}).
+Leveraging environment output is a key differentiating factor between RLRF and RLVR settings.
+
+\paragraph{Student's original attempt.}
+The student's original attempt~$y$ does not have to be included in the reprompting template of the teacher.
+Indeed, we find that including it biases the teacher towards the student's attempt~(cf.~\cref{tab:prompt_templates}).
+This reduces the entropy of the student's distribution (particularly for initially uncertain tokens), thereby reducing exploration.
+
+\begin{table}[t]
+\centering
+{\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l c c c c@{}}
+  \toprule
+   & \multicolumn{2}{c}{Teacher before training} & \multicolumn{2}{c}{Student trained with SDPO} \\
+  \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+   & $\uparrow$ Acc. (\%) & $\downarrow$ Same output (\%) & $\uparrow$ Acc. (\%) & Avg.\ entropy \\
+  \midrule
+  {\small $f =$ output} & $32.5 \pm 0.5$ & $13.7 \pm 0.6$ & $39.9 \pm 1.1$ & $0.40 \pm 0.0$ \\
+  {\small $f =$ own solution} & $\mathbf{42.4} \pm 1.0$ & $12.1 \pm 0.7$ & $42.6 \pm 1.3$ & $0.41 \pm 0.0$ \\
+  {\small $f =$ output + own solution} & $\mathbf{42.5} \pm 1.2$ & $\mathbf{10.1} \pm 0.2$ & $\mathbf{48.3} \pm 1.4$ & $0.38 \pm 0.0$ \\
+  {\small $f =$ $y$ + output + own solution} & $39.3 \pm 0.8$ & $30.0 \pm 0.9$ & $44.5 \pm 1.3$ & $\emph{0.23} \pm 0.0$ \\
+  \bottomrule
+\end{tabular}}
+\caption{\textbf{Performance of varying kinds of feedback.} We evaluate informativeness of feedback based on SDPO training (until step 60) as well as the direct impact on the self-teacher. ``Same output'' measures the percentage of cases where the teacher receives the same environment output as the student's initial attempt (i.e., not exploring alternative approaches). We observe that environment output and sample solutions are complementary and each provide informative feedback. Naively including only solutions or initial attempts~$y$ significantly reduces diversity in the teacher and student. We remark that the sample solutions are generated by the student, enabling similar group-relative advantage estimation to GRPO. Error bars indicate standard deviation across 3 seeds.}
+\label{tab:prompt_templates}
+\end{table}
+
+We summarize results in \cref{tab:prompt_templates} where we evaluate the effect on SDPO training as well as the direct impact on the self-teacher.
+We find that environment output \& sample solutions are complementary, each providing informative feedback.
+Generally, we observe that performance is not sensitive to syntactic variations of the reprompting template from \cref{tab:template}.
+\looseness=-1
+
+
+
+
+

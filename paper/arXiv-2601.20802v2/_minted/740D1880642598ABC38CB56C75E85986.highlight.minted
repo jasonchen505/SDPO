@@ -1,0 +1,18 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{compute\PYGZus{}sdpo\PYGZus{}loss}\PYG{p}{(}\PYG{n}{batch}\PYG{p}{,} \PYG{n}{teacher\PYGZus{}context}\PYG{p}{,} \PYG{n}{loss\PYGZus{}mask}\PYG{p}{):}
+\PYG{+w}{    }\PYG{l+s+sd}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{l+s+sd}{    Computes probabilities of response y under the self\PYGZhy{}teacher}
+\PYG{l+s+sd}{        and the per\PYGZhy{}logit SDPO loss.}
+\PYG{l+s+sd}{    \PYGZdq{}\PYGZdq{}\PYGZdq{}}
+    \PYG{c+c1}{\PYGZsh{} Compute model probabilities for response y}
+    \PYG{n}{logprobs\PYGZus{}student} \PYG{o}{=} \PYG{n}{compute\PYGZus{}log\PYGZus{}prob}\PYG{p}{(}\PYG{n}{batch}\PYG{p}{)} \PYG{c+c1}{\PYGZsh{} (T,V)}
+    \PYG{n}{probs\PYGZus{}student} \PYG{o}{=} \PYG{n}{logprobs\PYGZus{}student}\PYG{o}{.}\PYG{n}{exp}\PYG{p}{()} \PYG{c+c1}{\PYGZsh{} (T,V)}
+
+    \PYG{c+c1}{\PYGZsh{} Compute self\PYGZhy{}teacher probabilities for response y}
+    \PYG{n}{teacher\PYGZus{}batch} \PYG{o}{=} \PYG{n}{reprompt}\PYG{p}{(}\PYG{n}{batch}\PYG{p}{,} \PYG{n}{teacher\PYGZus{}context}\PYG{p}{)}
+    \PYG{n}{logprobs\PYGZus{}teacher} \PYG{o}{=} \PYG{n}{compute\PYGZus{}log\PYGZus{}prob}\PYG{p}{(}\PYG{n}{teacher\PYGZus{}batch}\PYG{p}{)}\PYG{o}{.}\PYG{n}{detach}\PYG{p}{()} \PYG{c+c1}{\PYGZsh{} (T,V)}
+
+    \PYG{c+c1}{\PYGZsh{} Compute SDPO loss: per\PYGZhy{}token divergence}
+    \PYG{n}{per\PYGZus{}token\PYGZus{}loss} \PYG{o}{=} \PYG{n}{divergence}\PYG{p}{(}\PYG{n}{logprobs\PYGZus{}student}\PYG{p}{,} \PYG{n}{logprobs\PYGZus{}teacher}\PYG{p}{)} \PYG{c+c1}{\PYGZsh{} (T,)}
+    \PYG{k}{return} \PYG{n}{agg\PYGZus{}loss}\PYG{p}{(}\PYG{n}{per\PYGZus{}token\PYGZus{}loss}\PYG{p}{,} \PYG{n}{loss\PYGZus{}mask}\PYG{p}{,} \PYG{n}{loss\PYGZus{}agg\PYGZus{}mode}\PYG{o}{=}\PYG{l+s+s2}{\PYGZdq{}token\PYGZhy{}mean\PYGZdq{}}\PYG{p}{)}
+\end{MintedVerbatim}

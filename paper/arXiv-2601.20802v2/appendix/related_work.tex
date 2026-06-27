@@ -1,0 +1,54 @@
+\section{Additional Related Work}
+
+\paragraph{Value networks and Monte Carlo advantage estimation.}
+
+Several prior approaches aim to improve credit assignment but face the same information bottleneck as GRPO. Classical RL frequently trains value networks which provide token-level advantages, but themselves are learned from scalar rewards~\citep{schulman2015high,schulman2017proximal}. Furthermore, value networks incur significant computational and memory overhead and are therefore typically not used to train LLMs.
+Other recent work estimates token-level advantages by performing additional generations starting from various positions in the original attempt~\citep{kazemnejad2024vineppo,zheng2025first}.
+While this can learn with fewer gradient steps than GRPO it still uses only scalar rewards as signal and requires costly additional generations.
+
+\paragraph{Dense credit assignment with a reward model.}
+
+Several recent works study dense (per-token) reward assignment given access to an external reward model, typically by exploiting the reward model’s internal structure~\citep{chan2024dense,cao2025scar}.
+Relatedly, \citet{li2025generalist} argue that a token-level reward signal is implicit in an LLM’s logits by linking next-token prediction to offline inverse reinforcement learning, effectively yielding a training-free reward model for RL fine-tuning.
+
+\paragraph{Partial observability.}
+
+From the perspective of classical RL, many verifiable domains for LLMs are naturally \emph{partially observable}:
+executing a proposed solution induces a latent environment state (e.g., failing tests or states of an agentic system) that is revealed only through rich feedback.
+This aligns with the formalism of partially observable Markov decision processes~(POMDPs), where agents must act under incomplete observations of state~\citep{kaelbling1998planning,sutton1998reinforcement}.
+By contrast, RLVR and RLHF pipelines typically discard this observation channel and learn only from terminal scalar rewards or pairwise preferences.
+
+\paragraph{Relation to test-time training.}
+
+Our setting from \cref{sec:ttt} can be seen as a special case of test-time training where the model itself is updated at test-time using self-distillation.
+Updating the model at test-time is known as test-time training~\citep{sun2020test,sun2024learning,hardt2024test,hubotter2024efficiently,hubotter2025learning,akyurek2025surprising,behrouz2025titans,tandon2025end,hubotter2025specialization}.
+Unlike prior work, self-distillation uses the in-context learning ability of the current model to attribute credit after receiving feedback.
+This can be seen as simulating long-context reasoning with periodic compression of context into the model weights.
+
+\subsection{SDPO as Maximum Entropy RL}\label{sec:max_entropy_rl}
+
+The SDPO objective resembles the objective in maximum entropy RL~\citep[e.g.,][]{levine2018reinforcement,haarnoja2018soft} with a particular choice of reward function.
+
+\paragraph{Maximum Entropy RL}
+Consider optimizing \begin{equation}
+  \argmax_\theta\ \E[y \sim \pi_\theta(\cdot \mid x)]{\sum_t r(y_t \mid x, y_{<t})} + \lambda \H{\pi_\theta(\cdot \mid x)}, \quad \lambda > 0 \label{eq:max_entropy_rl}
+\end{equation} where $\smash{\pi_\theta(y \mid x) = \prod_{t=1}^T \pi_\theta(y_t \mid x, y_{<t})}$ and $\smash{\H{\pi_\theta(\cdot \mid x)} = \E[y \sim \pi_\theta(\cdot \mid x)]{- \log \pi_\theta(y \mid x)}}$ is the entropy of the policy.
+Here, $r(y_t \mid x, y_{<t})$ is an arbitrary reward function, possibly ``dense'' (i.e., per-token).
+\Cref{eq:max_entropy_rl} is known as maximum entropy RL.
+It is known that this objective is equivalent to solving a variational inference problem which discuss next.
+
+To this end, we define a Bernoulli random variable $\spC$ which is $1$ if the attempt $y$ is correct and $0$ otherwise.
+We then define its distribution as $\smash{p(\spC = 1 \mid x, y) \propto \exp(\tfrac{1}{\lambda} \sum_t r(y_t \mid x, y_{<t}))}$.
+Further assuming w.l.o.g.\ that the ``prior'' over responses is uniform, we can express the posterior conditioned on the event of correctness as \begin{equation}
+  \pi^\star(y \mid x) := p(y \mid x, \spC = 1) \propto p(\spC = 1 \mid x, y) \propto \exp\!\left(\frac{1}{\lambda} \sum_t r(y_t \mid x, y_{<t})\right).
+\end{equation}
+Then, \cref{eq:max_entropy_rl} is equivalent to minimizing the KL divergence with respect to~$\pi^\star$: \begin{equation}
+  \argmin_\theta\ \sum_t \KL{\pi_\theta(y_t \mid x, y_{<t})}{\pi^\star(y_t \mid x, y_{<t})}. \label{eq:max_entropy_rl_kl}
+\end{equation}
+
+\paragraph{SDPO optimizes an implicit reward defined by the teacher}
+Note that \cref{eq:max_entropy_rl_kl} is equivalent to the SDPO objective (\cref{eq:sdpo}) with implicit reward $r(y_t \mid x, y_{<t}) = \log q(y_t \mid x, f, y_{<t})$ and $\lambda = 1$.
+In this sense, SDPO can be seen as a maximum entropy RL algorithm with dense rewards constructed implicitly through the retrospective model.
+
+This also points to a connection of SDPO to inverse RL~\citep{ng2000algorithms,ziebart2008maximum,rafailov2023direct}, where the goal is to recover an unknown reward function.
+In SDPO, the student learns an implicit reward function defined by the retrospective model.

@@ -1,0 +1,101 @@
+\section{Solving Hard Questions via Test-Time Self-Distillation}\label{sec:ttt}
+
+In \cref{sec:gen_results,sec:results}, we have demonstrated that SDPO can substantially improve over RLVR methods when performing ``train-time RL'' for reasoning tasks.
+We now turn to a test-time setting where the model is given only a single hard (binary-reward) question~$x$ and must discover a solution as quickly as possible:
+
+\begin{definition}[Discovery time]
+    The discovery time is the number of trials needed until a solution is found (i.e., %
+    the smallest $k$ with the $k$-th attempt $y_k$ receiving reward 1).
+\end{definition}
+\vspace{-0.5\baselineskip}
+
+Based on this notion, we
+can define a measure of the efficacy of discovery: \begin{align}\begin{split}
+    \mathrm{discovery@}k :=&\ \mathbb{P}(\text{discovery time $\leq k$}) \\
+    =&\ \mathbb{P}(\text{$r(y_1 \mid x)=1$ or $r(y_2 \mid x)=1$ or \dots or $r(y_k \mid x)=1$}), %
+\end{split}\end{align} where the probability is over any randomness in the algorithm producing $y_k$ and the rewards.
+Thus, the discovery@$k$ metric quantifies the probability of
+discovering the solution within $k$ steps.\smash{\footnotemark}\footnotetext{Our proposed discovery@$k$ metric is a canonical metric
+in the study of runtime speedup (i.e., time until termination, \citet{dolan2002benchmarking}).}
+While prior work has studied discovery with continuous rewards~\citep[e.g.,][]{novikov2025alphaevolve,yuksekgonul2026learning}, discovery with language models in sparse or binary-reward settings does not allow ``hill-climbing'' a continuous reward and has remained less well understood.\looseness=-1
+
+The most naive approach to discovery in binary-reward tasks is to sample repeatedly i.i.d.~from the base model, also known as \textbf{best-of-$k$}.
+The canonical pass@$k$ metric for best-of-$k$ sampling is exactly the probability of discovering at least one solution within $k$ independent samples from a fixed model, coinciding with discovery@$k$.
+The discovery@$k$ metric generalizes pass@$k$ to algorithms that sample attempts sequentially.
+A common sequential approach re-prompts the base model with additional context from previous attempts~\citep{madaan2023self,shinn2023reflexion}.
+We refer to this as \textbf{multi-turn} sampling.
+Here, the model itself does not change, only its context evolves over time.
+
+Performing RLVR on the question~$x$ does not improve over best-of-$k$ sampling from the base model, since a binary reward provides no signal until the first solution has already been found.\smash{\footnotemark}\footnotetext{For this reason, several works consider explicitly constructing curricula of solvable questions~\citep[e.g.,][]{zhao2025absolute,huang2025r,diaz2025discover,hubotter2025learning}, which self-distillation avoids. Other work found that RLVR yields limited improvement on hard questions~\citep{yue2025does}.}
+An RLRF method like SDPO does not face the same limitation, as it receives rich feedback from the environment after each attempt.
+This rich feedback enables the model to repeatedly ``correct'' its mistakes as it encounters them and receives feedback, even before ever discovering a solution.
+In contrast to multi-turn sampling, SDPO repeatedly compresses context~$c=(y_k,f_k)$ by distilling $\pi_\theta(\cdot \mid x, c)$ into a model $\pi_{\theta'}(\cdot \mid x)$ as we illustrate in \cref{fig:ttt_setting}.
+This self-distillation enables SDPO to continually learn over long contexts, whereas the memory bottleneck of transformers inherently limits the context length of multi-turn sampling~\citep{vaswani2017attention}.
+In this section, we seek to answer the question:\looseness=-1 \begin{center}
+  Can repeatedly compressing context into model weights via self-distillation \\ accelerate discovery for hard questions?
+\end{center}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\textwidth]{figures/sdpo-fig-ttt.pdf}
+    \caption{\textbf{Compressing context into model weights via self-distillation.}
+    We illustrate the process of distilling the interaction history (context $c$) into the model parameters $\theta$.
+    The model $\pi_{\theta}$ repeatedly attempts a fixed hard question $x$, generating an answer $y$ and receiving feedback $f$.
+    Rather than appending this history to the context window, the model updates its weights $\theta_t \to \theta_{t+1}$ with SDPO (batch size $1$) based on the feedback, effectively ``fixing'' mistakes by encoding $\pi_{\theta}(\cdot \mid x, c)$ directly into the policy $\pi_{\theta'}(\cdot \mid x)$.}
+    \label{fig:ttt_setting}
+\end{figure}
+
+
+\subsection{Experimental setting}
+
+\newcommand\xmax{2750 }
+
+We consider a particularly challenging subset of questions from LCBv6 that are at Qwen3-8B's performance ceiling and require significant test-time sampling to find any solution.
+Concretely, we define two groups using Qwen3-8B's pass@$k$: \emph{Hard tasks} with ${\text{pass@}64 < 0.5}$ and \emph{very hard tasks} with $\text{pass@}64 < 0.03$.
+Among these, we retain questions for which any of best-of-$k$, multi-turn, or SDPO find at least one solution within $512$ steps across $5$ seeds.
+This results in 19 hard and 9 very hard questions.
+
+
+For best-of-$k$ sampling under the base model, we report the standard $\text{pass}@k$ estimate~\citep{chen2021evaluating} from 2944 independent rollouts.
+As multi-turn sampling, we sequentially reprompt the model in-context using the concatenated feedback from previous attempts. To remain within Qwen3-8B's 40k-token context limit, we employ a first-in, first-out sliding window, discarding the earliest feedback once the maximum prompt length (32k tokens) is reached.
+We ablate the multi-turn reprompting strategy in~\cref{fig:ttt_ablations} in \cref{sec:ablations} and find that retaining only past feedback while forgetting earlier attempts significantly outperforms the baseline that additionally retains past attempts.
+We evaluate SDPO with a batch size of 16. We ablate this choice in~\cref{fig:ttt_ablations} in \cref{sec:ablations} and find that overall performance differences are marginal, yet smaller batch sizes are beneficial for improvements at low generation budgets, while larger batch sizes result in more stable updates that still learn to solve questions at later stages into the run.
+
+\subsection{Results}
+
+\begin{figure}
+    \centering
+    \vspace{-1ex}
+    \incplt[\textwidth]{TTT_pass_at_k_curves}
+    \vspace{-2ex}
+    \caption{\textbf{Self-distillation at test-time solves LiveCodeBench questions that neither the base model nor multi-turn conversations can solve.}
+    \textbf{Left:} Very hard questions (9 total) from LCBv6 where the base model achieves $\text{pass}@64 < 0.03$, i.e., in less than 3\% cases, sampling 64 responses yields any success.
+    \textbf{Right:} Hard questions (19 total) from LCBv6 where the base model achieves $\text{pass}@64 < 0.5$.
+    We report the $\text{discovery}@k$ metric, representing the probability of discovering at least one solution within $k$ total generations.
+    Across both difficulty levels, SDPO achieves higher $\text{discovery}@k$ rates at almost all generation budgets, compared to the base model and a multi-turn conversation baseline that receives the feedback in-context. We report the mean and bootstrapped 90\% confidence intervals of the mean across 5 random seeds per question.}
+    \label{fig:ttt}
+\end{figure}
+
+
+\Cref{fig:ttt} compares $\text{discovery}@k$ for SDPO, multi-turn sampling, and best-of-$k$ sampling on very hard (left) and hard (right) questions from LCBv6. Across both difficulty levels, SDPO achieves substantially higher $\text{discovery}@k$ rates at almost all generation budgets.
+
+On very hard tasks, multi-turn and best-of-$k$ largely fail to solve questions within the available generation budget, achieving discovery@\xmax of only $35.6\%$ and ${41.5}\%$, respectively, whereas SDPO discovers a solution in ${53.2}\%$ of cases.
+SDPO not only solves more questions overall but also does so with substantially fewer attempts.
+Notably, to reach a $22\%$ discovery probability on very hard questions, SDPO requires approximately $3\times$ fewer generations than best-of-$k$ and multi-turn sampling.
+On hard tasks, SDPO reaches a ${78}\%$ discovery@\xmax probability while achieving a $67\%$ discovery probability with roughly $2.4\times$ fewer generations than best-of-$k$ and multi-turn sampling. Overall, multi-turn and best-of-$k$ sampling solve only ${68.4}\%$ and ${72.3}\%$ of questions, respectively.
+The context window length for multi-turn sampling is reached after 837 ($\pm 466$) steps for hard questions and after 1007 ($\pm 349$) steps for very hard questions, offering a possible explanation for its diminishing gains at high generation budgets.
+
+\paragraph{Question 3 is only solved by SDPO.}
+
+SDPO solves all questions that are solved by best-of-$k$ and multi-turn sampling. Beyond that, SDPO uniquely discovers a solution for Q3, which is neither solvable with multi-turn sampling nor with best-of-$k$ sampling within \xmax attempts. In contrast, SDPO first discovers a solution for Q3 after 321 attempts, which corresponds to 20 iteration steps of self-distillation based on feedback with a batch size of 16. We include detailed per-question results in \cref{tab:ttt} in \cref{sec:ablations}.
+
+\paragraph{The initial self-teacher does not solve hard questions.}
+
+Notably, the self-teacher's initial accuracy is $<1$\% for almost all questions, and even exactly $0$\% on $78$\% of them~(\cref{tab:ttt_reprompt_scores} in \cref{sec:ablations}).
+This shows that a single turn of in-context feedback is insufficient to solve the problem.
+Despite this, the self-teacher's credit assignment is sufficiently effective for SDPO to iteratively refine the policy and eventually solve these questions.
+
+\begin{takeaway}
+    We demonstrate that rich environment feedback enables SDPO to significantly accelerate discovery for hard questions.
+    This is in contrast to RLVR methods, which only receive a binary reward signal, and therefore only begin learning once the first solution has already been found.
+\end{takeaway}

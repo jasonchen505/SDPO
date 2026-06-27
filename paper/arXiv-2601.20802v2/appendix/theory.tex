@@ -1,0 +1,83 @@
+\section{Theoretical Analysis}
+
+This section is organized as follows: \begin{itemize}
+    \item \Cref{sec:gradient_estimator_proof} derives the SDPO gradient from Proposition~\ref{prop:gradient_estimate}.
+    \item \Cref{sec:trust_region_teacher} derives the trust-region regularized teacher discussed in \cref{sec:teacher_regularization}.
+\end{itemize}
+
+To disambiguate the notation of the self-teacher, we use $q_\theta(\cdot \mid x, f) := \pi_\theta(\cdot \mid \mathrm{reprompt}(x, f))$ in the following.
+Here, \texttt{reprompt} denotes the reprompt template of the self-teacher.
+
+\subsection{Proof of Proposition~\ref{prop:gradient_estimate}.}\label{sec:gradient_estimator_proof}
+
+\begin{proof}
+In the following, we derive the gradient of $\mathcal{L}_{\mathrm{SDPO}}$.
+\begin{align*}
+    \grad_\theta \mathcal{L}_{\mathrm{SDPO}}(\theta) &= \grad_\theta \sum_{t=1}^T \mathrm{KL}(\pi_\theta(\cdot \mid x, y_{<t}) \| \mathrm{stopgrad}(q_{\theta}(\cdot \mid x, f, y_{<t}))) \\
+    &= \grad_\theta \sum_{t=1}^T \sum_{\hat{y}_t} \pi_\theta(\hat{y}_t \mid x, y_{<t}) \log\left(\frac{\pi_\theta(\hat{y}_t \mid x, y_{<t})}{\mathrm{stopgrad}(q_{\theta}(\hat{y}_t \mid x, f, y_{<t}))}\right) \\
+\intertext{Let $A_{t,k} := \log\left(\frac{\mathrm{stopgrad}(q_{\theta}(\hat{y}_t \mid x, f, y_{<t}))}{\pi_\theta(\hat{y}_t \mid x, y_{<t})}\right)$. Then,}
+    &= - \grad_\theta \sum_{t=1}^T \sum_{\hat{y}_t} \pi_\theta(\hat{y}_t \mid x, y_{<t}) A_{t,k} \\
+    &= - \sum_{t=1}^T \sum_{\hat{y}_t} \pi_\theta(\hat{y}_t \mid x, y_{<t}) \grad_\theta A_{t,k} + A_{t,k} \grad_\theta \pi_\theta(\hat{y}_t \mid x, y_{<t}).
+\end{align*}
+We have that $\grad_\theta A_{t,k} = - \grad_\theta \log \pi_\theta(\hat{y}_t \mid x, y_{<t})$ is the negative score function. Using the score trick, $\pi_\theta(\hat{y}_t \mid x, y_{<t}) \grad_\theta \log \pi_\theta(\hat{y}_t \mid x, y_{<t}) = \grad_\theta \pi_\theta(\hat{y}_t \mid x, y_{<t})$. Hence, the first term simplifies to \begin{align*}
+    - \sum_{t=1}^T \sum_{\hat{y}_t} \pi_\theta(\hat{y}_t \mid x, y_{<t}) \grad_\theta A_{t,k} &= \sum_{t=1}^T \sum_{\hat{y}_t} \grad_\theta \pi_\theta(\hat{y}_t \mid x, y_{<t}) = \sum_{t=1}^T \grad_\theta \underbrace{\sum_{\hat{y}_t} \pi_\theta(\hat{y}_t \mid x, y_{<t})}_{=1}  = 0.
+\end{align*}
+Thus, the gradient of $\mathcal{L}_{\mathrm{SDPO}}$ is
+\begin{align*}
+    \grad_\theta \mathcal{L}_{\mathrm{SDPO}} &= - \sum_{t=1}^T \sum_{\hat{y}_t} A_{t,k} \grad_\theta \pi_\theta(\hat{y}_t \mid x, y_{<t}) \\
+    &= - \sum_{t=1}^T \sum_{\hat{y}_t} \pi_\theta(\hat{y}_t \mid x, y_{<t}) \Big(A_{t,k} \grad_\theta \log \pi_\theta(\hat{y}_t \mid x, y_{<t}) \Big) \\
+    &= - \sum_{t=1}^T \mathbb E_{\hat{y}_t\sim\pi_\theta(\cdot \mid x, y_{<t})}\left[A_{t,k} \grad_\theta \log \pi_\theta(\hat{y}_t \mid x, y_{<t})\right].
+\end{align*}
+\end{proof}
+
+Notably, the above implies that the gradient of $\mathcal{L}_{\mathrm{SDPO}}$ is equivalent to the gradient of the loss if $A_{t,k} = \mathrm{stopgrad}\left(\log\frac{q_{\theta}(y_t \mid x, f, y_{<t})}{\pi_\theta(y_t \mid x, y_{<t})}\right)$.
+
+\subsection{Trust-region Teacher}\label{sec:trust_region_teacher}
+
+To stabilize training, we seek to prevent the teacher $q$ from diverging from the initial teacher $q_\thetaref$.
+We can achieve this by placing an explicit trust-region constraint on the teacher~$q$~\citep{schulman2015trust,peng2019advantage}, that is: \begin{equation}
+    \sum_t \KL{q(y_{t} \mid x, f, y_{<t})}{q_\thetaref(y_{t} \mid x, f, y_{<t})} \leq \epsilon, \quad \epsilon > 0.
+\end{equation}
+
+In the following, we derive a teacher $q$ which satisfies the trust-region constraint while staying close to the target $q_\theta$.
+The following optimization problem characterizes such a~$q$~\citep{peng2019advantage}: \begin{align}\begin{split}
+    \argmax_{q \in \Delta} \ & \sum_{t} \sum_{y_t} q(y_t \mid x, f, y_{<t}) \log\frac{q_\theta(y_t \mid x, f, y_{<t})}{q_\thetaref(y_t \mid x, f, y_{<t})} \\
+    \text{s.t.} \ & \sum_t \KL{q(y_{t} \mid x, f, y_{<t})}{q_\thetaref(y_{t} \mid x, f, y_{<t})} \leq \epsilon,
+\end{split}\label{eq:trust_region_retrospective_problem}\end{align} where $\Delta$ denotes the probability simplex.
+Intuitively, the solution is the $q$ satisfying the trust-region constraint, which is closest to $q_\theta$ (i.e., has minimal cross-entropy to $q_\theta$) while being farthest from $q_\thetaref$ (i.e., has maximal cross-entropy to $q_\thetaref$).
+
+\begin{proposition}
+    The solution to \cref{eq:trust_region_retrospective_problem} can be expressed in closed form as \begin{align}
+        q^*(y_t \mid x, f, y_{<t}) \propto \exp\!\big((1-\alpha)\log q_\thetaref(y_t \mid x, f, y_{<t}) + \alpha \log q_\theta(y_t \mid x, f, y_{<t})\big).
+    \end{align}
+\end{proposition}
+\begin{proof}
+To simplify notation, we omit the conditioning in the following.
+The Lagrangian (with $\lambda \ge 0$ for the KL constraint and $\nu$ for normalization) is
+\begin{align*}
+    \mathcal{L}(q,\lambda,\nu) = \sum_t \sum_{y_t} q({y_t})\log\frac{q_\theta({y_t})}{q_\thetaref({y_t})} - \lambda\Big(\sum_{y_t} q({y_t})\log\frac{q({y_t})}{q_\thetaref({y_t})} - \epsilon\Big) + \nu\Big(\sum_{y_t} q({y_t})-1\Big).
+\end{align*}
+Stationarity gives, for all $y_t$,
+\begin{align*}
+    0 = \frac{\partial \mathcal{L}}{\partial q(y_t)} = \log\frac{q_\theta(y_t)}{q_\thetaref(y_t)}-\lambda\Big(\log\frac{q(y_t)}{q_\thetaref(y_t)}+1\Big)+\nu.
+\end{align*}
+Let $\alpha:=1/\lambda$. Then, the solution to \cref{eq:trust_region_retrospective_problem} can be characterized in closed form as
+\begin{align*}
+    q^*(y_t) &\propto q_\thetaref(y_t)\exp\!\Big(\alpha \log\tfrac{q_\theta(y_t)}{q_\thetaref(y_t)}\Big) \\
+    &\propto \exp\!\big((1-\alpha)\log q_\thetaref(y_t) + \alpha \log q_\theta(y_t)\big).
+\end{align*}
+\end{proof}
+
+\cite{chen2025retrospective} perform a similar derivation, but use reference $\pi_{\thetaref}$, which we observe to underperform compared to the reference $q_\thetaref$.
+
+
+
+
+
+
+
+
+
+
+
+

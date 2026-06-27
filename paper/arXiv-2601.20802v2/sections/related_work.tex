@@ -1,0 +1,53 @@
+\section{Related Work}\label{sec:related_work}
+
+\subsection{Reinforcement Learning with LLMs}
+
+Recently, large-scale RL training on diverse tasks has significantly improved the performance of LLMs on general reasoning tasks~\citep{guo2025deepseek,team2025kimi,olmo2025olmo,jaech2024openai,lambert2024tulu}.
+This progress is primarily enabled by RLVR methods that use Monte Carlo estimates of rewards, such as STaR or GRPO~\citep{zelikman2024star,shao2024deepseekmath}, similar to the classical REINFORCE algorithm~\citep{williams1992simple}.
+While several traditional RLVR algorithms rely on learning separate value networks~\citep{schulman2017proximal}, they incur substantial memory costs and retain the information bottleneck of scalar rewards.\looseness=-1
+
+In the RLVR setting, it is common for an (outcome) reward to be given only at the end of a sequence.
+To improve credit assignment, several works learn so-called process reward models~(PRMs) that estimate rewards for each step in the sequence~\citep{lightman2023let,wang2023math,setlur2024rewarding}.
+Unlike our RLRF setting, PRMs are typically trained on scalar rewards, either on value estimates for intermediate states or on outcome rewards~\citep{cui2025process}.
+Unlike the self-teacher in SDPO, PRMs are a distinct model from the student, introducing significant memory overhead.
+Our work shows that \emph{each language model is implicitly a PRM} through retrospection if given rich feedback.
+
+Conceptually, our work is related to ``bootstrapping your own latent''~\citep[BYOL;][]{grill2020bootstrap} and ``expert iteration''~\citep{anthony2017thinking} where a student is bootstrapped by repeatedly imitating an improved version of itself (called the ``expert'').
+Canonically, the expert combines the student with test-time search, such as tree search~\citep{anthony2017thinking} or majority voting~\citep{zuo2025ttrl}.
+In contrast, SDPO leverages the student's ability to learn from rich feedback provided in-context, which is related to ``augmented views'' in BYOL.\looseness=-1
+
+\subsection{Learning from Rich Feedback and through Retrospection}
+
+Beyond scalar outcome rewards, recent works have leveraged rich execution or verbal feedback to guide generation~\citep{gehring2024rlef,feng2024natural,yuksekgonul2025optimizing}.
+A primary line of research focuses on translating verbal feedback into reward functions for RL.
+This is often achieved by mapping feedback to discrete token-level rewards using an external frozen model~\citep{wang2025text2grad}, or by employing strong external LLMs to explicitly construct state-wise reward functions \citep{goyal2019using,xie2024text2reward,urcelay2025words}.\looseness=-1
+
+Alternatively, feedback can be utilized without explicit reward modeling.
+Several approaches focus on in-context improvement without integrating the process into the RL optimization loop \citep{chen2021decision,madaan2023self,shinn2023reflexion,yao2023retroformer,yuksekgonul2025optimizing,lee2025feedback}.
+Others manually curate preference datasets by pairing responses before and after feedback to train with direct preference optimization~\citep{stephan2024rlvf,lee2024reinforcement}, though this requires additional generation and lacks the direct credit assignment of SDPO.
+Various recent works bootstrap thinking traces from known answers, using these answers as rich feedback~\citep{zhou2025reinforcing,hatamizadeh2025rlp,zhang2025agent}.
+
+A central object in several recent works is a feedback-conditioned policy $\pi_\theta(y \mid x, f)$, which learns answers $y$ that lead to feedback $f$~\citep{liu2023chain,zhang2023wisdom,luo2025language}, typically through supervised objectives.
+The idea behind these approaches is to deploy a policy conditioned on desirable (i.e., positive) feedback for deployment.
+This approach is conceptually related to goal-conditioned RL~\citep{schaul2015universal,liu2024single}, where one can learn from negative examples through goal relabeling~\citep{andrychowicz2017hindsight}.
+Feedback-conditioned policies view feedback as a goal, whereas RLRF views feedback as a state that can be used to determine whether the goal $x$ is achieved.
+Unlike SDPO, these methods do not use feedback for credit assignment in negative trajectories, but rather as a data transformation for goal relabeling.
+
+
+\subsection{Distillation}
+
+Distillation is frequently employed as an alternative to supervised fine-tuning (SFT) when a strong teacher model is available.
+Distillation transfers capabilities by training a student to mimic the output distribution or intermediate representations of the teacher~\citep{hinton2015distilling,romero2014fitnets,kim2016sequence,sanh2019distilbert,xie2020self}.
+While often performed on fixed off-policy datasets, to address the distribution shift between training and inference, recent works explore on-policy distillation, where the student learns from feedback on its own generations provided by an external teacher~\citep{agarwal2024policy,gu2023minillm,yang2025qwen3,lu2025onpolicydistillation}.
+This mitigates the train-test mismatch, which relates closely to earlier work on online imitation learning~\citep{ross2011reduction}.\looseness=-1
+
+\subsection{Self-Distillation}
+
+The concept of self-distillation was first proposed by \cite{snell2022learning} in a setting akin to supervised learning, introducing the idea of sampling from a model provided with extra context and training the same model to mimic these predictions without that context.
+This mechanism has proven effective for compressing behavior~\citep{bai2022constitutional,choi2022prompt,yang2024self,yang2025distilling} and factual information~\citep{eyuboglu2025cartridges,kujanpaa2024knowledge,cao2025infiniteicl} into model weights.
+Beyond compressing a fixed context into model weights, recent works have used self-distillation to learn from environment feedback~\citep{scheurer2023training,dou2024re,zhou2025expo,mitra2025semantic,song2026expanding}.
+These approaches use an \emph{off-policy} self-distillation objective, which we find to substantially underperform SDPO's on-policy learning.
+Off-policy self-distillation trains the student on generations from the teacher, whereas SDPO trains the student to avoid mistakes in its own generations.
+In concurrent work, \cite{chen2025retrospective} apply on-policy self-distillation to grid world settings where feedback is a scalar reward, and a reflection stage in the self-teacher diagnoses possible mistakes, showing improved credit assignment compared to learning value networks for advantage estimation.
+Other concurrent work studies SDPO on a fixed dataset of expert demonstrations, without online environment interaction~\citep{shenfeld2026self,zhao2026self}.
+\looseness=-1

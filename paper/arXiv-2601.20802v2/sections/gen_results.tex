@@ -1,0 +1,165 @@
+\section{Learning without Rich Environment Feedback}\label{sec:gen_results}
+
+We first evaluate SDPO in standard RLVR environments, where feedback is limited to scalar rewards.
+Instead of using the scalar reward, SDPO treats successful attempts sampled in the current batch as ``feedback'' for failed attempts on the same question.
+By comparing the student's attempt with a correct solution, the self-teacher can identify where the student was wrong and provide dense credit assignment.
+
+\begin{figure}
+    \centering
+    \vspace{-3ex}
+    \incplt[\textwidth]{gen_results}
+    \vspace{-3ex}
+    \caption{Training progression of Olmo3-7B-Instruct on Chemistry. We report the average accuracy across 16 samples per question and a rolling average of response lengths over 5 steps. We report GRPO with the optimal hyperparameters for this model and task. We run each configuration for 3 seeds and report standard errors as shaded areas.\looseness=-1}
+    \label{fig:gen_results}
+\end{figure}
+
+\subsection{Experimental setting}\label{sec:gen_results:setting}
+
+We evaluate tasks on which the model has not been explicitly fine-tuned: \begin{itemize}
+    \item \textbf{Science Q\&A} (Chemistry, Physics, Biology, Materials science): Undergraduate-level scientific reasoning using reasoning subsets (L3) from SciKnowEval~\citep{feng2024sciknoweval}.\looseness=-1
+
+    \item \textbf{Tool use}: Mapping a tool-API specification and user request to the correct tool call, using ToolAlpaca~\citep{tang2023toolalpaca}.
+\end{itemize}
+We perform a train-test split to test in-domain generalization.
+We use Qwen3-8B~\citep{yang2025qwen3} and Olmo3-7B-Instruct~\citep{olmo2025olmo} as initial checkpoints and report avg@16 relative to wall-clock training time, excluding initialization \& validation.\looseness=-1
+
+\paragraph{Baselines.}
+
+We compare SDPO to an improved variant of \textbf{GRPO}~\citep{shao2024deepseekmath}, which incorporates several recent modifications~\citep{olmo2025olmo,khatri2025art} such as asymmetric clipping~\citep{yu2025dapo}, avoiding biased normalization~\citep{liu2025understanding}, and correcting for off-policy data when using efficient inference frameworks~\citep{yao2025offpolicy}.
+We integrate these modifications into a GRPO implementation that represents a strong baseline, as detailed in \cref{eq:baseline} in \cref{sec:off_policy}.
+GRPO enables off-policy training through PPO's clipped importance weighting~\citep{schulman2017proximal}.
+We additionally report the special case of \textbf{on-policy GRPO} (matching the hyperparameters of vanilla SDPO).
+For both baselines, we perform a hyperparameter sweep and report results for the models that achieve the highest validation performance across all target tasks.
+Hyperparameters and training details are provided in \cref{sec:details}.
+We use the \texttt{verl} library~\citep{sheng2024hybridflow} for fast multi-GPU training.\looseness=-1
+
+
+\subsection{Results}
+
+\Cref{tab:main_sec3} summarizes our results.
+We find that SDPO outperforms GRPO across almost all runs, often leading to substantial improvements.
+SDPO learns notably faster than GRPO, performing close to 5 hours of GRPO training after only 1 hour of training with SDPO in several cases.
+SDPO achieves a particularly substantial improvement over GRPO on the Chemistry task, as is displayed in \figref{fig:gen_results}{left}.
+With Olmo3-7B-Instruct, \emph{SDPO achieves the 5h GRPO accuracy in 50 minutes of wall-clock training time}, a $6\times$ speedup.
+Moreover, SDPO's 5h accuracy is more than $10$\%-points higher than that of GRPO.
+
+\begin{table}[t]
+\vspace{-1ex}
+\centering
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{l *{10}{S}}
+\toprule
+& \multicolumn{2}{c}{Chemistry}
+& \multicolumn{2}{c}{Physics}
+& \multicolumn{2}{c}{Biology}
+& \multicolumn{2}{c}{Materials}
+& \multicolumn{2}{c}{Tool use} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}
+& {1h} & {5h} & {1h} & {5h} & {1h} & {5h} & {1h} & {5h} & {1h} & {5h} \\
+\midrule
+
+\textbf{Qwen3-8B} & \multicolumn{2}{c}{41.2} & \multicolumn{2}{c}{59.2} & \multicolumn{2}{c}{30.8} & \multicolumn{2}{c}{58.9} & \multicolumn{2}{c}{57.5} \\
+\ + GRPO
+& 65.9 & 74.5 & 63.8 & 72.7 & 35.1 & \textbf{59.9} & \textbf{74.3} & 77.1 & 64.9 & 67.7 \\
+\ + GRPO {\small (on-policy)}
+& {63.3} & {63.4} & {63.6} & {63.6} & {49.8} & {49.8} & {73.9} & {74.1} & {60.2} & {65.7} \\
+\ + \textbf{SDPO} {\small (on-policy)}
+& \textbf{73.2} & \textbf{80.9} & \textbf{66.6} & \textbf{75.6} & \textbf{50.6} & {56.8} & {72.1} & \textbf{78.4} & \textbf{68.0} & \textbf{68.5} \\
+\addlinespace[2pt]
+\midrule
+
+\textbf{Olmo3-7B-Instruct} & \multicolumn{2}{c}{22.8} & \multicolumn{2}{c}{37.7} & \multicolumn{2}{c}{16.2} & \multicolumn{2}{c}{36.7} & \multicolumn{2}{c}{39.3} \\
+\ + GRPO
+& {39.7} & {56.7} & {55.3} & 63.3 & {35.6} & \textbf{55.8} & {70.9} & 75.0 & {56.4} & \textbf{65.0} \\
+\ + GRPO {\small (on-policy)}
+& {51.4} & {57.5} & \textbf{62.7} & {62.7} & \textbf{49.8} & {49.8} & {73.3} & {73.5} & {56.8} & {60.6} \\
+\ + \textbf{SDPO} {\small (on-policy)}
+& \textbf{68.0} & \textbf{80.0} & {59.9} & \textbf{66.1} & {48.0} & 52.8 & \textbf{73.7} & \textbf{79.1} & \textbf{60.8} & 62.1 \\
+\bottomrule
+\end{tabular}
+
+\caption{\textbf{Comparison of SDPO and GRPO on reasoning-related benchmarks.} We report the highest achieved avg@16 within 1 hour and 5 hours of wall-clock training time, respectively. Both SDPO and on-policy GRPO perform one gradient step per generation batch, while GRPO performs 4 off-policy mini batch steps. We select optimal hyperparameters for SDPO and baselines based on 5h accuracy. Each run is performed on a node with 4 NVIDIA GH200 GPUs. Together with initialization and validation, each run takes approximately 6 hours.}
+\label{tab:main_sec3}
+\vspace{-1ex}
+\end{table}
+
+
+
+We remark that our results with SDPO use strictly on-policy training (i.e., one gradient step per generation batch).
+Given the known efficiency gains of off-policy methods that perform multiple gradient updates per generation batch, we believe that studying SDPO with off-policy updates is an exciting direction for future work.
+
+
+\begin{takeaway}
+    We demonstrate that SDPO can learn to reason effectively, generalizing to challenging reasoning tasks.
+    Without requiring any modification to existing RLVR environments, SDPO outperforms GRPO substantially in several cases.
+\end{takeaway}
+
+\subsection{Self-distillation learns to reason concisely}
+
+We consistently observe that SDPO produces substantially shorter generations than GRPO while achieving higher accuracy.
+SDPO’s responses are more than $3\times$ shorter on average across tasks (cf.~\cref{tab:response_lengths} in \cref{sec:ablations}).
+On Chemistry with Olmo3-7B-Instruct, SDPO even achieves an $11\times$ reduction in response length relative to GRPO while maintaining higher accuracy~(\figref{fig:gen_results}{right}).
+While recent progress in RLVR has demonstrated that scaling response length is a powerful driver of emergent reasoning capabilities~\citep{jaech2024openai,guo2025deepseek,muennighoff2025s1}, our results suggest that effective reasoning need not always be verbose. We find that SDPO improves the \emph{efficiency} of reasoning.
+
+Qualitatively, we observe that the longer responses from GRPO often stem from ``superficial'' reasoning rather than necessary analytical steps.
+GRPO frequently generates filler phrases like ``Hmm'' and ``Wait'' or enters circular logical loops that repeat previous steps verbatim.
+\Cref{fig:qual_responses} displays a representative example of this phenomenon.
+Remarkably, SDPO's generations remain concise and avoid these superficial patterns.
+This may be explained by SDPO's dense credit assignment, which assigns a specific advantage to each next-token prediction, leading to sparse advantages~(cf.~\cref{fig:advantages_comp} in \cref{sec:qualitative_examples}).
+By improving the efficiency of reasoning, SDPO reduces inference generation time and demonstrates that reasoning performance can be improved by refining \emph{how} the model reasons, not just how \emph{long} it reasons.
+
+
+\begin{figure}[t]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \small
+        \begin{mdframed}[
+            backgroundcolor=lightgray,
+            linecolor=lightgray,
+            linewidth=0pt,
+            roundcorner=5pt,
+            innertopmargin=8pt,
+            innerbottommargin=8pt,
+            innerleftmargin=8pt,
+            innerrightmargin=8pt
+        ]
+\textcolor{gray}{\dots}Alternatively\textcolor{gray}{\dots}\\
+Closer to D? No\textcolor{gray}{\dots}\\
+\textcolor{blue}{Wait I'm going in circles}\textcolor{gray}{\dots}\ Wait, perhaps the correct answer is B\textcolor{gray}{\dots}\ $\smash{10^{1.85}\approx69.3}$\textcolor{gray}{\dots}\\
+Ah, this works\textcolor{gray}{\dots}\ \textcolor{blue}{Wait I think I messed up}\textcolor{gray}{\dots}\\
+Hmm\textcolor{gray}{\dots}\ $\smash{10^{1.85}\approx69.3}$\textcolor{gray}{\dots}\\
+Thus, the correct answer is likely B: 1.85.\\
+\textcolor{gray}{<answer>}\\
+\textcolor{red}{B}\\
+\textcolor{gray}{</answer>}
+        \end{mdframed}
+        \caption{GRPO (5,549 tokens)}
+    \end{subfigure}
+    \hfill %
+    \begin{subfigure}[b]{0.49\textwidth}
+        \small
+        \begin{mdframed}[
+            backgroundcolor=lightgray,
+            linecolor=lightgray,
+            linewidth=0pt,
+            roundcorner=5pt,
+            innertopmargin=8pt,
+            innerbottommargin=8pt,
+            innerleftmargin=8pt,
+            innerrightmargin=8pt
+        ]
+\textcolor{gray}{\dots}At pH 7.4, all functional groups are neutral\textcolor{gray}{\dots}\ maintaining a balance between hydrophobic and hydrophilic character\textcolor{gray}{\dots}\ [The] overall polarity\textcolor{gray}{\dots}\ keeps logD from being very high\textcolor{gray}{\dots}\ or very low\textcolor{gray}{\dots}\ [typically falling] in the 2.0-3.0 range, with 2.61 (C) being a reasonable estimate\textcolor{gray}{\dots}\\
+\textcolor{gray}{<answer>}\\
+\textcolor{green}{C}\\
+\textcolor{gray}{</answer>}
+        \end{mdframed}
+        \caption{SDPO (764 tokens)}
+    \end{subfigure}
+
+    \caption{Example responses from GRPO and SDPO after 50 training steps to the following question: ``What is the correct octanol/water distribution coefficient logD under the circumstance of pH 7.4 for the molecule \texttt{O=C1O[C@@H](COc2ccon2)CN1c1ccc(C2=CCOCC2)c(F)c1}?'' The answer options are A: 1.32, B: 1.85, C: 2.61, D: 3.76. The correct answer is \textbf{C}.
+    GRPO's answer contains $5\times$ ``{Hmm.}'', $9\times$ ``{No.}'', and $25\times$ ``{Wait}''. Further, GRPO's answer repeats calculations such as ``$\smash{10^{1.85}\approx69.3}$'', which appears four times, and the model even explicitly generates ``Wait I'm going in circles''.
+    SDPO's answer avoids any circular reasoning and is more than $7\times$ shorter. The base model is Qwen3-8B.\looseness=-1}
+    \label{fig:qual_responses}
+\end{figure}

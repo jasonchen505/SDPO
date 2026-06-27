@@ -1,0 +1,8 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+Runtime Error
+ZeroDivisionError: division by zero
+Line 73 in separateSquares (Solution.py)
+
+Last Executed Input
+[[26,30,2],[11,23,1]]
+\end{MintedVerbatim}

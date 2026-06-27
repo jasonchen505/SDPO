@@ -1,0 +1,230 @@
+\documentclass{article} %
+\usepackage[final]{template}
+
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{makecell}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage[capitalize,noabbrev]{cleveref}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{adjustbox}
+\usepackage{pgfplots}
+\usepackage{titletoc}
+\usepackage[most]{tcolorbox} %
+\tcbuselibrary{listings,skins,breakable}
+\usepackage{listings}
+\usepackage[T1]{fontenc}        %
+\usepackage{fontawesome5}    %
+\usepackage{multirow}
+\usepackage{xcolor,colortbl}
+\usepackage{arydshln}
+\usepackage{svg}
+\usepackage[frozencache]{minted}
+
+
+\usepackage{siunitx}
+\sisetup{
+  detect-weight=true,
+  detect-inline-weight=math,
+  table-number-alignment=center,
+  table-format=2.1
+}
+
+\usepackage{lineno}\lstdefinestyle{pythonstyle}{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  numbers=left,
+  numberstyle=\ttfamily\scriptsize\color{gray!70},
+  stepnumber=1,
+  numbersep=10pt,          %
+  xleftmargin=2.2em,       %
+  framexleftmargin=2.2em,  %
+  showstringspaces=false,
+  keepspaces=true,
+  breaklines=true,
+  tabsize=4,
+  columns=fullflexible,
+  keywordstyle=\color{purple!80!black}\bfseries,
+  commentstyle=\color{gray!60}\itshape,
+  stringstyle=\color{green!50!black}
+}
+
+
+\lstdefinestyle{convstyle}{
+    backgroundcolor=\color{lightgray},
+    basicstyle=\ttfamily\scriptsize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    showstringspaces=false,
+    moredelim=**[is][\color{black}]{user}{user},
+    moredelim=**[is][\color{blue}]{assistant}{assistant},
+}
+
+
+\lstdefinestyle{snippet}{
+basicstyle=\ttfamily\footnotesize,
+columns=fullflexible,
+keepspaces=true,
+breaklines=true,
+breakatwhitespace=false,
+tabsize=2,
+showstringspaces=false,
+showspaces=false,
+showtabs=false,
+captionpos=b,
+float=false,
+}
+
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+\algrenewcommand\algorithmiccomment[1]{\hfill{\footnotesize\(\triangleright\)~#1}}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+
+\definecolor{lightgray}{gray}{0.95}
+\definecolor{green}{HTML}{59BB2B}
+
+\usepackage{titlesec}
+\titlespacing*{\paragraph}{0pt}{0.25ex}{2ex}
+
+\hypersetup{
+    colorlinks,
+    linkcolor={blue!80!black},
+    citecolor={blue!80!black},
+    urlcolor={blue!80!black}
+}
+\setenumerate{left=12pt,itemsep=0pt,topsep=0pt}
+\setitemize{left=12pt,itemsep=0pt,topsep=0pt}
+\NewDocumentCommand{\incplt}{O{\columnwidth}m}{%
+  \begin{center}
+    \adjustbox{center}{\adjustbox{width=#1+10pt}{\includegraphics[width=#1]{./plots/output/#2.pdf}}}
+  \end{center}
+}
+\newcommand{\figref}[2]{Figure~\hyperref[#1]{\ref{#1}~(#2)}}
+\newcommand{\groupheader}[1]{%
+  \addlinespace[4pt]%
+  \multicolumn{2}{@{}l}{\textcolor{black!50}{\footnotesize #1}}\\
+  \cmidrule(lr){1-2}
+}
+
+\title{Reinforcement Learning via Self-Distillation}
+
+\author{%
+Jonas Hübotter\textsuperscript{$1$} \; Frederike Lübeck\thanks{Equal second authorship. Correspondence to \texttt{jonas.huebotter@inf.ethz.ch}.}\,\,\textsuperscript{$,1,2$} \; Lejs Behric\footnotemark[1]\,\,\textsuperscript{$,1$} \; Anton Baumann\footnotemark[1]\,\,\textsuperscript{$,1$} \\\bfseries Marco Bagatella\textsuperscript{$1,2$} \; Daniel Marta\textsuperscript{$1$} \; Ido Hakimi\textsuperscript{$1$} \; Idan Shenfeld\textsuperscript{$3$} \\\bfseries Thomas Kleine Buening\textsuperscript{$1$} \; Carlos Guestrin\textsuperscript{$4$} \; Andreas Krause\textsuperscript{$1$} \\
+\textsuperscript{$1$}ETH Zurich \; \textsuperscript{$2$}Max Planck Institute for Intelligent Systems \; \textsuperscript{$3$}MIT \; \textsuperscript{$4$}Stanford
+\\[2ex]
+\url{https://github.com/lasgroup/SDPO}
+}
+
+\crefname{appendix}{Appendix}{Appendices}
+\Crefname{appendix}{Appendix}{Appendices}
+
+\input{preamble}
+
+\begin{document}
+
+\maketitle
+
+
+
+
+
+
+\vspace{-1ex}
+\begin{abstract}
+
+
+  Large language models are increasingly post-trained with reinforcement learning in verifiable domains such as code and math.
+  Yet, current methods for reinforcement learning with verifiable rewards~(RLVR) learn only from a scalar outcome reward per attempt, creating a severe credit-assignment bottleneck.
+  Many verifiable environments actually provide rich textual feedback, such as runtime errors or judge evaluations, that explain \emph{why} an attempt failed.
+  We formalize this setting as reinforcement learning with rich feedback and introduce \textbf{Self-Distillation Policy Optimization}~(\textbf{SDPO}), which converts tokenized feedback into a dense learning signal without any external teacher or explicit reward model.
+  SDPO treats the current model conditioned on feedback as a self-teacher and distills its feedback-informed next-token predictions back into the policy.
+  In this way, SDPO leverages the model's ability to retrospectively identify its own mistakes in-context.
+  Across scientific reasoning, tool use, and competitive programming on LiveCodeBench v6, SDPO improves sample efficiency and final accuracy over strong RLVR baselines.
+  Notably, SDPO also outperforms baselines in standard RLVR environments that only return scalar feedback by using successful rollouts as implicit feedback for failed attempts.
+  Finally, applying SDPO to individual questions at test time accelerates discovery on difficult binary-reward tasks, achieving the same discovery probability as best-of-$k$ sampling or multi-turn conversations with $3\times$ fewer attempts.
+  \looseness=-1
+\end{abstract}
+
+
+\startcontents
+
+\input{sections/introduction.tex}
+\input{sections/method.tex}
+\input{sections/gen_results.tex}
+\input{sections/results.tex}
+\input{sections/ttt.tex}
+\input{sections/related_work.tex}
+\input{sections/conclusion.tex}
+
+\section*{Author Contributions}
+
+\textbf{Jonas Hübotter} conceived of the project in summer 2025 and has been working on it full-time since then, leading the team.
+Jonas proposed the conceptual framework of self-distillation for credit assignment with input from Lejs, implemented the algorithm with help from others, led the quantitative experiments on LCBv6, and led the writing of the paper.
+
+\textbf{Frederike Lübeck} led the design of the code environment, led the design and evaluation of the TTT setting in \cref{sec:ttt} with input from Jonas, contributed to the project direction in discussions, and contributed significantly to the writing of the paper.
+
+\textbf{Lejs Behric} noted the dense credit assignment of knowledge distillation with strong teacher models in discussions with Jonas, inspiring the idea of self-distillation. Further, Lejs led the evaluation of different teacher templates, co-led the development of a tool for qualitative analysis of runs with Marco and Daniel, helped implement parts of the algorithm, and contributed to the project direction in discussions.
+
+\textbf{Anton Baumann} joined in December 2025 and led the evaluation of SDPO without rich feedback in \cref{sec:gen_results} with input from Jonas, and contributed to the writing of the paper.
+
+\textbf{Marco Bagatella and Daniel Marta} co-led the development of a tool for qualitative analysis of runs with Lejs, contributed to the training infrastructure, and contributed to the project direction in discussions.
+
+\textbf{Ido Hakimi} significantly contributed to the initial codebase and experimental setup, contributed early algorithmic ideas, and contributed to the project direction in discussions.
+
+\textbf{Idan Shenfeld, Thomas Kleine Buening, Carlos Guestrin, and Andreas Krause} supported this project, with Idan and Carlos joining in December 2025. They made significant contributions to the project direction in discussions and gave valuable advice on our presentation. Thomas and Idan, in particular, significantly contributed to the development of core algorithmic ideas and design of experiments. Thomas further evaluated checkpoints on holdout benchmarks. Carlos suggested the qualitative analysis of reasoning traces in \cref{fig:qual_responses} and the presentation of TTT results in \cref{sec:ttt}. Andreas pointed out valuable connections to existing work in RL which shaped the direction of the project.\looseness=-1
+
+\section*{Acknowledgments}
+
+We would like to thank Akira Yoshiyama, Yassir Akram, Parnian Kassraie, Jonathan Thomm, Roman Vorushin, Afra Amini, Imanol Schlag, Yu Sun, and Moritz Hardt for helpful discussions.
+We thank Eduard Durech for helpful conversations regarding the scaling of RL fine-tuning and for his technical guidance on distributed infrastructure and long-context optimization.
+We are grateful to Ruixu Zhou from Tsinghua University \& the Tencent Hunyuan Team for pointing out an error in the initially derived gradient estimator.
+Furthermore, we would like to thank Leander Diaz-Bone for supporting dataset generation.
+
+This project was supported through the Swiss AI compute grant~a156 and, in part, compute grant~infra01.
+JH was supported by the Swiss National Science Foundation under NCCR Automation, grant agreement 51NF40~180545.
+FL and MB were supported by the ETH-MPI Center for Learning Systems.
+TKB and IH were supported by an ETH AI Center Postdoctoral Fellowship.
+DM was supported by the Knut and Alice Wallenberg Foundation.
+
+\bibliography{sources}
+\bibliographystyle{template}
+
+\clearpage\appendix
+\crefalias{section}{appendix}
+\crefalias{subsection}{appendix} %
+
+\section*{Contents}
+\printcontents{}{0}[2]{}
+\clearpage
+
+\input{appendix/implementation.tex}
+\clearpage
+\input{appendix/theory.tex}
+\clearpage
+\input{appendix/related_work.tex}
+\clearpage
+\input{appendix/ablations}
+\clearpage
+\input{appendix/details.tex}
+\clearpage
+\input{appendix/examples.tex}
+
+\end{document}

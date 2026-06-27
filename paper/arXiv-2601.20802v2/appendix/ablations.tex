@@ -1,0 +1,241 @@
+\section{Additional Results \& Ablations}\label{sec:ablations}
+
+This section is organized as follows: \begin{itemize}
+    \item \Cref{sec:ablations:wo_feedback} contains results and ablations for \cref{sec:gen_results}.
+    \item \Cref{sec:ablations:w_feedback} contains results and ablations for \cref{sec:results}.
+    \item \Cref{sec:ablations:ttt} contains results and ablations for \cref{sec:ttt}.
+\end{itemize}
+
+\subsection{Learning without rich environment feedback}\label{sec:ablations:wo_feedback}
+
+\begin{itemize}
+    \item \Cref{tab:main_sec3:indiv_hyperparams} reports results when optimal hyperparameters are selected for each model/task combination.
+    \item \Cref{tab:response_lengths} compares average response lengths of SDPO and GRPO.
+\end{itemize}
+
+\begin{table}[h]
+\centering
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{l *{10}{S}}
+\toprule
+& \multicolumn{2}{c}{Chemistry}
+& \multicolumn{2}{c}{Physics}
+& \multicolumn{2}{c}{Biology}
+& \multicolumn{2}{c}{Materials}
+& \multicolumn{2}{c}{Tool use} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}
+& {1h} & {5h} & {1h} & {5h} & {1h} & {5h} & {1h} & {5h} & {1h} & {5h} \\
+\midrule
+
+\textbf{Qwen3-8B} & \multicolumn{2}{c}{41.2} & \multicolumn{2}{c}{59.2} & \multicolumn{2}{c}{30.8} & \multicolumn{2}{c}{58.9} & \multicolumn{2}{c}{57.5} \\
+\ + GRPO
+& {65.9} & {74.5} & {62.9} & {74.5} & {35.1} & \textbf{59.9} & \textbf{74.3} & {77.1} & \textbf{61.7} & {68.1} \\
+\ + GRPO {\small (on-policy)}
+& {52.2} & {71.6} & {62.9} & {74.8} & {49.8} & {49.8} & {73.3} & {75.8} & \textbf{61.7} & {68.1} \\
+\ + \textbf{SDPO} {\small (on-policy)}
+& \textbf{73.2} & \textbf{80.9} & \textbf{70.6} & \textbf{80.6} & \textbf{50.6} & {56.8} & {72.1} & \textbf{78.3} & {56.4} & \textbf{68.5} \\
+\addlinespace[2pt]
+\midrule
+
+\textbf{Olmo3-7B-Instruct} & \multicolumn{2}{c}{22.8} & \multicolumn{2}{c}{37.7} & \multicolumn{2}{c}{16.2} & \multicolumn{2}{c}{36.7} & \multicolumn{2}{c}{39.3} \\
+\ + GRPO
+& {53.1} & {67.7} & {55.3} & {63.3} & {35.6} & \textbf{55.8} & {73.8} & {78.1} & {56.4} & \textbf{65.0} \\
+\ + GRPO {\small (on-policy)}
+& {47.1} & {65.4} & \textbf{62.7} & {62.7} & \textbf{49.8} & {49.8} & {67.9} & {74.4} & {56.0} & {61.3} \\
+\ + \textbf{SDPO} {\small (on-policy)}
+& \textbf{68.0} & \textbf{80.0} & {60.3} & \textbf{71.4} & {48.0} & {52.8} & \textbf{75.3} & \textbf{79.2} & \textbf{57.3} & {62.5} \\
+\bottomrule
+\end{tabular}
+
+\caption{\textbf{Comparison of SDPO and GRPO on reasoning-related benchmarks.} We report the highest achieved avg@16 within 1 hour and 5 hours of wall-clock training time, respectively. Both SDPO and on-policy GRPO perform one gradient step per generation batch, while GRPO performs 4 off-policy mini batch steps. We select optimal hyperparameters for SDPO and baselines based on 5h accuracy. We perform this selection independently for each model and dataset. Each run is performed on a node with 4 NVIDIA GH200 GPUs. Together with initialization and validation, each run takes approximately 6 hours. \emph{As opposed to \cref{tab:main_sec3} which selects globally optimal hyperparameters per method, this table selects optimal hyperparameters individually for each model/task combination based on 5h accuracy.} The hyperparameter grid is described in \cref{sec:hyperparams:gen_results}.}
+\label{tab:main_sec3:indiv_hyperparams}
+\end{table}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model} & GRPO & SDPO & Reduction of SDPO \\
+\midrule
+\textbf{Qwen3-8B} & 820.8 & 255.8 & $3.2\times$ \\
+\textbf{Olmo3-7B-Instruct} & 1095.4 & 343.9 & $3.2\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Average response lengths of SDPO and GRPO (averaged across tasks from \cref{sec:gen_results}). Both algorithms are evaluated in the on-policy setting.}
+\label{tab:response_lengths}
+\end{table}
+
+\clearpage
+\subsection{Learning with rich environment feedback}\label{sec:ablations:w_feedback}
+
+
+\subsubsection{Additional Results}
+
+
+\begin{wrapfigure}{r}{0.5\textwidth}
+    \centering
+    \vspace{-5ex}
+    \incplt[0.5\textwidth]{by_difficulty}
+    \vspace{-2.5ex}
+    \caption{Average accuracy during training until step 80, stratified by difficulty. Error bars show standard deviation across 3 seeds.}
+    \label{fig:by_difficulty}
+\end{wrapfigure}
+
+\Cref{fig:by_difficulty} shows the average accuracy of SDPO and GRPO stratified by question difficulty. LCB differentiates between easy, medium, and hard questions.
+As displayed, SDPO significantly improves over GRPO in solving medium and hard questions, highlighting the importance of rich feedback for challenging tasks. Note that this categorization of questions is different from the one in \cref{sec:ttt}.
+
+
+
+
+
+
+
+
+In \cref{fig:batch_size}, we compare different train batch sizes and number of rollouts for training GRPO and SDPO on LCBv6.
+
+\begin{figure}[t]
+    \centering
+    \vspace{-1ex}
+    \incplt[0.6\textwidth]{batch_size}
+    \vspace{-2ex}
+    \caption{Accuracy (pass@1) for varying train batch sizes (4, 8, 16, 32) and number of rollouts (4, 8) for training SDPO and GRPO with Qwen3-8B~\citep{yang2025qwen3} on LCBv6, $\pm$ stderr across 3 seeds. Different shades of the same color correspond to different runs.}
+    \label{fig:batch_size}
+\end{figure}
+
+Complementing the results shown in \cref{fig:model_scaling}, we show additional results using Qwen2.5-Instruct~\citep{qwen2024qwen25} in \cref{fig:model_scaling_qwen25}.
+
+\begin{figure}[h]
+    \centering
+    \vspace{-1ex}
+    \incplt[\textwidth]{model_scaling_qwen25}
+    \vspace{-2ex}
+    \caption{Average validation accuracy by model size, $\pm$ std across 3 seeds. With Qwen2.5-Instruct~\citep{qwen2024qwen25} and Qwen3~\citep{yang2025qwen3} on LCBv6. Until step 65 for Qwen2.5 and until step 80 for Qwen3.}
+    \label{fig:model_scaling_qwen25}
+\end{figure}
+
+\subsubsection{Training Stability}
+
+\Cref{fig:run_stats} shows diverse metrics logged during training, including the loss, entropy, average gradient norm, and average response length.
+
+\begin{figure}[h]
+    \centering
+    \incplt[\textwidth]{run_stats}
+    \vspace{-2ex}
+    \caption{Loss, entropy, avg. gradient norm and avg. response length during training of SDPO on LCBv6 (\cref{sec:results}}.
+    \label{fig:run_stats}
+\end{figure}
+
+\subsubsection{Baselines}
+
+\Cref{tab:baselines} compares the performance on LCBv6 of various baselines, including two variants of GRPO, GSPO, and CISPO to SDPO.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcc}
+\toprule
+ & Accuracy & Avg accuracy \\
+\midrule
+GRPO & $41.2 \pm 0.8$ & $38.2 \pm 0.0$ \\
+\ + only high-entropy tokens~\citep{wang2025beyond} & $37.8 \pm 2.2$ & $35.9 \pm 0.1$ \\
+GSPO~\citep{zheng2025group} & $40.1 \pm 2.3$ & $37.7 \pm 0.1$ \\
+CISPO~\citep{chen2025minimax} & $41.2 \pm 1.8$ & $37.8 \pm 0.1$ \\
+\textbf{SDPO} & $\mathbf{48.8} \pm 0.6$ & $\mathbf{43.8} \pm 0.0$ \\
+\bottomrule
+\end{tabular}
+\caption{Performance on LCBv6 at/until training step 80 with std over 3 seeds. We compare to GSPO~\citep{zheng2025group} and CISPO~\citep{chen2025minimax}. With Qwen3-8B.}
+\label{tab:baselines}
+\end{table}
+
+\subsection{Test-time self-distillation}\label{sec:ablations:ttt}
+
+Complementing the results shown in \Cref{sec:ttt}, we show the discovery@$k$ curves for all hard question in \cref{fig:ttt_grid}, and report the mean number of generations until the first discovery in \cref{tab:ttt}. Further, \cref{tab:ttt_reprompt_scores} shows the per-question accuracy of the self-teacher at the initial training step of SDPO. In \cref{fig:ttt_ablations}, we ablate the choice of batch size for SDPO and the in-context reprompting strategy for multi-turn sampling.
+
+In the selection of hard questions, we have discarded one malformed question (Q9) where the coding environment did not correctly validate the solution due to rounding inaccuracies, which led to failures even with correct logic.
+
+\begin{table}[t]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Question & \textbf{SDPO} & \textbf{Best-of-$k$} & \textbf{Multi-turn} & \textbf{Speedup} \\
+ &  &  &  & Best-of-$k$ $\rightarrow$ SDPO \\
+\midrule
+1 & 104 & 98 & \textbf{59} & 0.9$\times$ \\
+3* & \textbf{1987} & $\geq 2750$ & $\geq 2750$ & 1.4$\times$ \\
+10* & \textbf{938} & $\geq 2750$ & 1706 & 2.9$\times$ \\
+43 & 111 & \textbf{109} & 111 & 1.0$\times$ \\
+46* & 1852 & 1466 & \textbf{1315} & 0.8$\times$ \\
+59 & 172 & 123 & \textbf{76} & 0.7$\times$ \\
+69 & 280 & \textbf{134} & \textbf{134} & 0.5$\times$ \\
+74* & 1948 & \textbf{1466} & 2405 & 0.8$\times$ \\
+86 & \textbf{85} & 421 & 335 & 5.0$\times$ \\
+91* & \textbf{1360} & $\geq 2750$ & 2384 & 2.0$\times$ \\
+92* & \textbf{1575} & $\geq 2750$ & 2203 & 1.8$\times$ \\
+95* & 1948 & \textbf{1466} & 1794 & 0.8$\times$ \\
+100 & \textbf{277} & 294 & 1596 & 1.1$\times$ \\
+103* & 2246 & $\geq 2750$ & \textbf{2210} & 1.2$\times$ \\
+111 & 85 & 95 & \textbf{39} & 1.1$\times$ \\
+120 & \textbf{24} & 327 & 70 & 13.6$\times$ \\
+125* & 1795 & \textbf{1466} & 2320 & 0.8$\times$ \\
+127 & \textbf{28} & 368 & 61 & 13.1$\times$ \\
+129 & 168 & 173 & \textbf{104} & 1.0$\times$ \\
+\midrule
+Hard tasks & \textbf{894} & 1145 & 1141 & 1.3$\times$ \\
+Very hard tasks & \textbf{1739} & 2180 & 2121 & 1.2$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Mean number of generations until first success per question for SDPO, best-of-$k$ sampling, and the multi-turn sampling. For the mean calculation, values are truncated at the maximum budget of \xmax generations. Very hard tasks ($\text{pass}@64 < 0.03$) are marked with an asterisk (*). Averaged over all questions, SDPO achieves successes faster than the baselines, reaching a speedup of up to $13.6\times$ on individual questions compared to best-of-$k$ sampling.}
+\label{tab:ttt}
+\end{table}
+
+\begin{table}[t]
+\centering
+\begin{tabular}{lr}
+\toprule
+Question & \shortstack{Initial Teacher\\Accuracy (\%)} \\
+\midrule
+1 & 0.00 \\
+3 & 0.00 \\
+10 & 0.00 \\
+43 & 6.25 \\
+46 & 0.00 \\
+59 & 0.00 \\
+69 & 3.12 \\
+74 & 0.00 \\
+86 & 0.00 \\
+91 & 0.00 \\
+92 & 0.00 \\
+95 & 0.00 \\
+100 & 0.00 \\
+103 & 0.00 \\
+111 & 0.00 \\
+120 & 0.00 \\
+125 & 0.00 \\
+127 & 1.23 \\
+129 & 0.06 \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Average accuracy of the retrospective teacher at the first step for each question.} These scores represent the percentage of successful solutions generated when the base model is reprompted with feedback in a single-turn interaction. For the majority of these hard and very hard tasks, the teacher accuracy is near or exactly 0\%. Despite this, the self-distilled token-level advantages are sufficiently rich for SDPO to iteratively refine its policy and solve these questions over successive updates.}
+\label{tab:ttt_reprompt_scores}
+\end{table}
+
+\begin{figure}
+    \centering
+    \vspace{-1ex}
+    \incplt[\textwidth]{TTT_pass_at_k_curves_ablations}
+    \vspace{-2ex}
+    \caption{\textbf{Ablations self-distillation at test-time on hard tasks.} \textbf{Left:} Impact of SDPO batch size on $\text{pass}@k$ curves. While smaller batch sizes (8 and 16) can lead to slightly earlier discoveries at very low generation budgets ($k < 2^6$), larger batch sizes (16, 32) result in more stable updates that significantly improve the discovery rate as the budget scales.
+    \textbf{Right:} Comparison of multi-turn reprompting templates on a subset of hard questions. The ``Only feedback'' template concatenates the feedback from previous attempts using a first-in, first-out sliding window. The ``Attempts + Feedback'' template concatenates the full turn, also using a sliding window. Including only the feedback substantially outperforms concatenating full conversations.}
+    \label{fig:ttt_ablations}
+\end{figure}
+
+
+\begin{figure}
+    \centering
+    \vspace{-1ex}
+    \incplt[1.0\textwidth]{TTT_pass_at_k_grid}
+    \vspace{-2ex}
+    \caption{\textbf{Individual task results self-distillation at test-time.} $\text{Discovery}@k$ for each of the 19 questions evaluated in~\cref{sec:ttt}. In most cases, SDPO finds a successful solution significantly earlier than both the base model and the multi-turn baseline. Notably, for one question (Q3) where the base model and the multi-turn baseline maintain a $\text{discovery}@k$ of zero for the entire budget up to \xmax, SDPO discovers a solution after 321 attempts. Curves represent the mean and 90\% confidence intervals across 5 random seeds per question.}
+    \label{fig:ttt_grid}
+\end{figure}

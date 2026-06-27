@@ -1,0 +1,179 @@
+\section{Experiment Details}\label{sec:details}
+
+\subsection{Technical setup}
+
+All experiments were conducted on a single node equipped with four NVIDIA
+GH200 GPUs, for a total of 378GB VRAM. Our environment is built on top of the NVIDIA PyTorch container \texttt{nvcr.io/nvidia/pytorch:25.02-py3}, with CUDA~12.8 and PyTorch~v2.7.0.
+
+Our implementation is based on the \texttt{verl} library~\citep{sheng2024hybridflow}. We use PyTorch Fully Sharded Data Parallel (FSDP2) for distributed training. For rollout generation, we employ \texttt{vLLM}~\citep{kwon2023efficient}, which enables efficient batched inference on the multi-GPU node.\looseness=-1
+
+\subsection{Hyperparameters}
+
+We summarize hyperparameters used for SDPO in \cref{tab:hyperparameters} and those used for GRPO in \cref{tab:hyperparameters_exp1}.
+
+\begin{table}[H]
+\renewcommand{\arraystretch}{1.2}
+\resizebox{\textwidth}{!}{
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llll}
+    \toprule
+    \textbf{Parameters} & {\textbf{Without Feedback}} & {\textbf{With Feedback}} & \textbf{TTT} \\
+    & Section \ref{sec:gen_results} & Section \ref{sec:results} & Section \ref{sec:ttt} \\
+    \midrule
+    \textbf{General} & & & \\
+    Model & Qwen/Qwen3-8B & Qwen/Qwen3-8B &  Qwen/Qwen3-8B \\
+    & allenai/Olmo3-7B-Instruct & & \\
+    Thinking & False & False & False \\
+    \midrule
+    \textbf{Data} & & & \\
+    Max. prompt length & 2048 & 2048 & 2048 \\
+    Max. response length  & 8192 & 8192 & 8192 \\
+
+    \midrule
+
+    \textbf{Batching}  & & & \\
+    Question batch size  & 32 & 32 & 1 \\
+    Mini batch size & 32 & 1 & 1 \\
+    Number of rollouts & 8 & 8 & 16 \\
+    \midrule
+    \textbf{Rollout}  & & & \\
+    Inference engine & vllm & vllm & vllm \\
+    Temperature  & 1.0 & 1.0 & 1.0 \\
+
+    \midrule
+    \textbf{Validation}  & & & \\
+    Number of rollouts & 16 & 4 & - \\
+    Temperature  & 0.6 & 0.6 & - \\
+    Top-$p$  & 0.95 & 0.95 & - \\
+    \midrule
+    \textbf{SDPO loss}  & & & \\
+    Top-$K$ distillation  & 100 & 20 & 20 \\
+    Distillation divergence & Jensen–Shannon & Reverse-KL & Reverse-KL \\
+    Clip advantages & -- & -- & 5.0\\
+    Teacher-EMA update rate & 0.05 & 0.01 & 0.01\\
+    Rollout importance sampling clip & 2 & 2 & 2\\
+    \midrule
+
+    \textbf{Training}  & & & \\
+    Optimizer  & AdamW & AdamW & AdamW \\
+    Learning rate  & $1 \times 10^{-5}$ (constant) & $1 \times 10^{-6}$ (constant) & $1 \times 10^{-6}$ (constant) \\
+    Warmup steps & 10 & 0 & 0 \\
+    Weight decay  & 0.01 & 0.01 & 0.01 \\
+    Gradient Clip Norm & 1.0 & 1.0 & 1.0 \\
+    \bottomrule
+\end{tabular}}
+\caption{Hyperparameters used for \textbf{SDPO} for each experimental setup.}
+\label{tab:hyperparameters}
+\end{table}
+
+\begin{table}[h]
+\renewcommand{\arraystretch}{1.2}
+\centering
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{ll}
+    \toprule
+    \textbf{Parameters} & \textbf{Experiment 1} \\
+    & Section \ref{sec:gen_results} \\
+    \midrule
+    \textbf{General} & \\
+    Model & Qwen/Qwen3-8B \\
+          & allenai/Olmo3-7B-Instruct \\
+    Thinking & False \\
+    \midrule
+    \textbf{Data} & \\
+    Max. prompt length & 2048 \\
+    Max. response length & 8192 \\
+    \midrule
+    \textbf{Batching} & \\
+    Question batch size & 32 \\
+    Mini batch size & 8 (default) / 32 (on-policy) \\
+    Number of rollouts & 8 \\
+    \midrule
+    \textbf{Rollout} & \\
+    Inference engine & vllm \\
+    Temperature & 1.0 \\
+    \midrule
+    \textbf{Validation} & \\
+    Temperature & 0.6 \\
+    Top-$p$ & 0.95 \\
+    Number of rollouts & 16 \\
+    \midrule
+    \textbf{Loss}  &  \\
+    $\epsilon$-high & 0.28\\
+    Rollout importance sampling clip & 2\\
+    KL coefficient ($\lambda$) & 0.0 \\
+    \midrule
+    \textbf{Training} & \\
+    Optimizer & AdamW \\
+    Learning rate & $1 \times 10^{-6}$ (default) / $1 \times 10^{-5}$ (on-policy) \\
+    Warmup steps & 10 \\
+    Weight decay & 0.01 \\
+    Gradient Clip Norm & 1.0 \\
+    \bottomrule
+\end{tabular}
+\caption{Hyperparameters used for \textbf{GRPO}.}
+\label{tab:hyperparameters_exp1}
+\end{table}
+
+\subsubsection{Details on Hyperparameter Selection (\cref{sec:gen_results})}\label{sec:hyperparams:gen_results}
+For GRPO in the experiments in \cref{sec:gen_results}, we perform a grid search over learning rates $\{10^{-5}, 10^{-6}\}$ and minibatch sizes $\{8, 32\}$. For on-policy GRPO, we search over the same learning rates while fixing the minibatch size to 32. For SDPO, we grid-search over KL variants (forward KL, Jensen--Shannon), learning rates $\{10^{-5}, 10^{-6}\}$, and minibatch sizes $\{8, 32\}$.
+For each method (GRPO, on-policy GRPO, and SDPO), we select a \emph{single} hyperparameter configuration that achieves the highest validation accuracy within the first 5 hours of training, evaluated across all datasets and models used in \Cref{sec:gen_results}.
+We further report results obtained by selecting the optimal hyperparameter configuration separately for each model and dataset in \Cref{tab:main_sec3}.
+
+
+
+\subsection{User Templates}
+For multiple-choice questions and tool use, the model must be prompted in a task-specific manner. We therefore provide the prompt templates used for these settings below.
+
+\begin{lstlisting}[style=snippet,caption={\textbf{System prompt: Multiple Choice Questions}}]
+Given a question and four options, please select the right answer. Respond in the following format:
+<reasoning>
+...
+</reasoning>
+<answer>
+...
+</answer>
+
+For the answer, only output the letter corresponding to the correct option (A, B, C, or D), and nothing else. Do not restate the answer text. For example, if the answer is "A", just output:
+<answer>
+A
+</answer>
+\end{lstlisting}
+
+\begin{lstlisting}[style=snippet,caption={\textbf{User prompt: Multiple Choice Questions}}]
+{question}
+Please reason step by step.
+\end{lstlisting}
+
+
+\begin{lstlisting}[style=snippet,caption={\textbf{Example user prompt: Tool use}}]
+Your task is to answer the user's question using available tools.
+You have access to the following tools:
+Name: Axolotl
+Description: Collection of axolotl pictures and facts
+Documentation:
+getRandomAxolotlImage: Retrieve a random axolotl image with information on the image source.
+Parameters: {}
+Output: Successful response.
+ - Format: application/json
+ - Structure: Object{url, source, description}
+searchAxolotlImages: Search for axolotl images based on specific criteria such as color, gender, and size.
+Parameters: {"color": "string. One of: [wild, leucistic, albino]. The color of the axolotl (e.g., 'wild', 'leucistic', 'albino', etc.).", "gender": "string. One of: [male, female]. The gender of the axolotl ('male', 'female').", "size": "string. One of: [small, medium, large]. The size of the axolotl ('small', 'medium', 'large').", "page": "integer. The page number for pagination purposes."}
+Output: Successful response.
+ - Format: application/json
+ - Structure: Object{results: Array[Object{url, source, description}], pagination: Object{current_page, total_pages, total_results}}
+getAxolotlFacts: Retrieve interesting facts about axolotls such as their habits, habitats, and physical characteristics.
+Parameters: {"category": "string. One of: [habits, habitat, physical characteristics]. The category of facts to retrieve (e.g., 'habits', 'habitat', 'physical characteristics').", "limit": "integer. The maximum number of facts to return."}
+Output: Successful response.
+ - Format: application/json
+ - Structure: Array[Object{fact, source}]
+
+Use the following format:
+Thought: you should always think about what to do
+Action: the action to take, should be one of the tool names.
+Action Input: the input to the action, must be in JSON format. All of the action input must be realistic and from the user.
+
+Begin!
+Question: Hey, can you show me a random picture of an axolotl?
+\end{lstlisting}

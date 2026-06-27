@@ -1,0 +1,157 @@
+\section{Introduction}
+
+\begin{wrapfigure}{r}{0.5\textwidth}
+    \vspace{-13.5ex}
+    \centering
+    \incplt[0.5\textwidth]{main}
+    \vspace{-3ex}
+    \caption{
+        \textbf{SDPO substantially outperforms an improved version of Group Relative Policy Optimization~(GRPO) on LCB~v6 with Qwen3-8B.} Further, SDPO achieves GRPO's final accuracy in $4\times$ fewer generations.
+        Claude Sonnet 4 is the strongest instruct model on the public LCBv6 leaderboard.
+        Shaded regions show the standard deviation across 3 seeds.}
+    \label{fig:main}
+    \vspace{-5ex}
+\end{wrapfigure}
+
+Progress in deep reinforcement learning has shown that iterating on experience---acting, receiving feedback, and updating a policy---can unlock capabilities that are difficult to obtain from static supervision alone~\citep{atari,alphago,silver2017mastering,berner2019dota}.
+The same theme now appears in large language models (LLMs): large-scale post-training with reinforcement learning (RL) has substantially improved performance on reasoning-heavy tasks, especially in settings with programmatic or otherwise verifiable evaluation~\citep{jaech2024openai,guo2025deepseek,team2025kimi,olmo2025olmo}.
+
+Nevertheless, the dominant RL recipe for LLM post-training remains bottlenecked by credit assignment.
+Most current approaches operate in the setting of reinforcement learning with verifiable rewards (RLVR): given a question~$x$, the model samples an answer ${y \sim \pi_\theta(\cdot \mid x)}$ and receives a scalar reward $r \in \mathbb{R}$, often binary (e.g., unit-tests pass/fail in code generation).
+Modern policy gradient RLVR methods such as Group Relative Policy Optimization~\citep[GRPO;][]{shao2024deepseekmath} estimate advantages from these sparse outcome rewards.
+Furthermore, when all rollouts in a group receive the same (often zero) reward, GRPO advantages collapse to zero and learning stalls.
+To overcome this sparsity, one might prefer distillation from a strong teacher~\citep{guo2025deepseek,yang2025qwen3,lu2025onpolicydistillation,guha2025openthoughts}, which provides dense, token-level supervision.
+However, strong teachers are often unavailable in online learning, where the goal is to raise the capability ceiling beyond existing models.
+
+In this work, we argue that the key limitation is not RL per se, but the information bottleneck imposed by scalar outcome rewards.
+Many verifiable environments expose \emph{rich tokenized feedback} beyond scalar rewards~$r$, such as runtime errors, failing unit tests, or evaluations from an LLM judge.
+This feedback not only reveals {\em whether} a rollout was wrong, but also {\em what} went wrong.
+We formalize this more general setting as \textbf{Reinforcement Learning with Rich Feedback} (\textbf{RLRF}) and illustrate its difference to RLVR in \cref{fig:rlrf}.
+Here, feedback can be any tokenized representation of any state reached by an agentic system.
+The central question becomes: how can we convert rich feedback into effective credit assignment without requiring external supervision from a strong teacher?
+
+\begin{figure}
+    \vspace{-2ex}
+    \centering
+    \includegraphics[width=\textwidth]{figures/sdpo-fig-rlrf_new_palatino.pdf}
+    \vspace{-1em}
+    \caption{
+      \textbf{Comparison of RLVR and RLRF settings.}
+      In Reinforcement Learning with Verifiable Rewards (RLVR), the agent learns from a scalar reward $r$, which often acts as an information bottleneck by masking the underlying environment state.
+      In contrast, Reinforcement Learning with Rich Feedback (RLRF) utilizes tokenized feedback.
+      This provides a significantly richer signal than a scalar reward, as the feedback can encapsulate both the reward as well as detailed observations of the state~(such as runtime errors from a code environment or feedback from an LLM judge).}
+    \label{fig:rlrf}
+\end{figure}
+
+\begin{wrapfigure}{r}{0.5\textwidth}
+  \vspace{-3.3ex}
+  \small
+  \begin{mdframed}[
+    backgroundcolor=lightgray,
+    linecolor=lightgray,
+    linewidth=0pt,
+    roundcorner=5pt,
+    innertopmargin=8pt,
+    innerbottommargin=8pt,
+    innerleftmargin=8pt,
+    innerrightmargin=8pt
+  ]
+    \begin{minted}[
+    ]{markdown}
+Runtime Error
+ZeroDivisionError: division by zero
+Line 73 in separateSquares (Solution.py)
+
+Last Executed Input
+[[26,30,2],[11,23,1]]
+    \end{minted}
+  \end{mdframed}
+  \vspace{-1.5ex}
+  \caption{Example of feedback from our code environment, inspired by LeetCode. Listings~\ref{lst:feedback_example_wrong_answer},~\ref{lst:memory_error}, and~\ref{lst:index_error} in the appendix show examples of feedback in case of a wrong answer, a memory error, and an index error.}\label{fig:feedback_example}
+  \vspace{-2.5ex}
+\end{wrapfigure}
+
+Our starting point is the observation that LLMs already possess a powerful mechanism for using feedback: in-context learning~\citep{brown2020language,wei2022chain}.
+When conditioned on feedback, the same model can often identify plausible mistakes and propose a corrected approach.
+A common example of such feedback is the summary of failed test cases on coding platforms like LeetCode (\cref{fig:feedback_example}).
+Many recent works leverage this capability to iteratively generate corrections~\citep{chen2021decision,madaan2023self,shinn2023reflexion,yao2023retroformer,yuksekgonul2025optimizing,lee2025feedback}.
+In contrast, we use the current policy as a ``self-teacher'' that, rather than sampling a new response, re-evaluates the \emph{existing} rollout after receiving rich feedback.
+Including the feedback in-context transforms the model's next-token distribution, allowing the self-teacher to agree or disagree with the student's original choices at specific tokens.
+This yields dense, logit-level credit assignment.
+For example, when provided with the feedback from \cref{fig:feedback_example}, the self-teacher can identify how the initial attempt should be modified to avoid the runtime error.
+Crucially, this mechanism incurs no sampling overhead: we simply re-compute the log-probabilities of the original attempt under the self-teacher's feedback-augmented context.
+
+Building on this idea, we introduce \textbf{Self-Distillation Policy Optimization} (\textbf{SDPO}), an on-policy algorithm that performs RL via self-distillation.
+SDPO samples rollouts from the current policy, obtains rich environment feedback, and then minimizes a logit-level distillation loss that matches the current policy's next-token distribution to that of the self-teacher.
+Conceptually, SDPO addresses the central limitation of applying distillation to online learning: the absence of a stronger external teacher.
+Instead of relying on a fixed teacher, SDPO leverages the model's ability to recognize its own mistakes in hindsight.
+By conditioning the current policy on the rich feedback it just received, we construct a self-teacher that provides the dense supervision of distillation while retaining the exploration benefits of on-policy RL.
+\Cref{tab:main} summarizes how this positions SDPO relative to RLVR and distillation baselines.
+We include a comprehensive summary of related work in \cref{sec:related_work}.
+\looseness=-1
+
+We show that SDPO is a policy gradient algorithm whose advantages are estimated using the self-teacher.
+This enables the implementation of SDPO with minor changes to standard RLVR pipelines, simply by swapping out the advantages.
+
+\begin{table}[t]
+    \small
+    \centering
+    \renewcommand{\arraystretch}{1.3} %
+    \begin{tabular}{l l l l}
+        \toprule
+        \textbf{Method} & \textbf{Sampling} & \textbf{Signal} & \textbf{Feedback} \\
+        \midrule
+        \textbf{SFT / Distillation} {\small\citep{hinton2015distilling}}
+            & \no off-policy & \yes rich & \no strong teacher \\
+        \textbf{On-Policy Distillation} {\small\citep{agarwal2024policy}}
+            & \yes on-policy & \yes rich & \no strong teacher \\
+        \textbf{RLVR (such as GRPO)} {\small\citep{lambert2024tulu}}
+            & \yes on-policy & \no weak & \yes environment \\
+        \textbf{RL via Self-Distillation (SDPO)} {\small(ours)}
+            & \yes on-policy & \yes rich & \yes environment \\
+        \bottomrule
+    \end{tabular}
+    \caption{Comparison of self-distillation to alternative methods for post-training LLMs.}
+    \label{tab:main}
+\end{table}
+
+\paragraph{Summary of evaluation results.}
+
+We evaluate SDPO in three online RL settings:
+
+\begin{itemize}
+    \item \textbf{Learning without rich feedback}~(\sref{sec:gen_results}):
+    We evaluate standard RLVR environments that do not return any feedback beyond scalar rewards.
+    Here, SDPO treats successful attempts sampled in the current batch as ``feedback'' for failed attempts on the same question.
+    We perform training runs on scientific reasoning and tool use, starting with Qwen3-8B and Olmo3-7B-Instruct.
+    We find that SDPO outperforms a strong GRPO baseline that integrates recent improvements: 70.2\% vs. 66.6\% final accuracy on aggregate.
+    SDPO achieves higher accuracy with up to $11\times$ shorter generation lengths compared to GRPO, demonstrating that effective reasoning need not be verbose.\looseness=-1
+
+    \item \textbf{Learning with rich feedback}~(\sref{sec:results}):
+    We evaluate competitive programming problems from LiveCodeBench~v6 with LeetCode-style feedback.
+    As shown in \cref{fig:main}, SDPO substantially improves over GRPO, reaching a higher final accuracy (48.8\% vs.\ 41.2\%) and achieving GRPO's final accuracy in $4\times$ fewer generations.
+    SDPO's gains grow with model scale, suggesting that the ability for self-teaching emerges as models become stronger in-context learners.
+
+    \item \textbf{Discovering novel solutions to hard tasks at test-time}~(\sref{sec:ttt}):
+    Finally, we demonstrate that SDPO can accelerate the discovery of solutions to difficult binary-reward questions.
+    This contrasts with RLVR methods, which only begin learning once the first solution has been found.
+    We leverage SDPO for \textbf{Test-Time Self-Distillation}, a form of test-time training where the model specializes to an individual test question.
+    We consider very difficult LiveCodeBench questions, for which the base model's pass@$64$ is below 0.03, and show that SDPO accelerates the discovery of solutions by $3\times$. %
+\end{itemize}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

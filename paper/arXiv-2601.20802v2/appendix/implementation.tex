@@ -1,0 +1,131 @@
+\section{Implementation of SDPO}
+
+The following pseudocode in \cref{fig:pseudocode} outlines the implementation of SDPO:
+
+\begin{figure}[H]
+\begin{mdframed}[
+    backgroundcolor=lightgray,
+    linecolor=lightgray,
+    linewidth=0pt,
+    roundcorner=5pt,
+    innertopmargin=8pt,
+    innerbottommargin=8pt,
+    innerleftmargin=8pt,
+    innerrightmargin=8pt
+]
+    \begin{minted}[
+        linenos,
+        numbersep=4pt,
+        xleftmargin=0.7em,
+    ]{python}
+def compute_sdpo_loss(batch, teacher_context, loss_mask):
+    """
+    Computes probabilities of response y under the self-teacher
+        and the per-logit SDPO loss.
+    """
+    # Compute model probabilities for response y
+    logprobs_student = compute_log_prob(batch) # (T,V)
+    probs_student = logprobs_student.exp() # (T,V)
+
+    # Compute self-teacher probabilities for response y
+    teacher_batch = reprompt(batch, teacher_context)
+    logprobs_teacher = compute_log_prob(teacher_batch).detach() # (T,V)
+
+    # Compute SDPO loss: per-token divergence
+    per_token_loss = divergence(logprobs_student, logprobs_teacher) # (T,)
+    return agg_loss(per_token_loss, loss_mask, loss_agg_mode="token-mean")
+    \end{minted}
+\end{mdframed}
+\caption{The pseudo-code of SDPO within a standard RL training pipeline. Omitted here is the filtering to top-$K$ logprobs for student and teacher (including a tail term) as described in \cref{sec:approximate_logit_distillation}. Further, we omit here any importance sampling weights to correct for off-policy data. \texttt{reprompt} modifies the batch to incorporate teacher context (i.e., rich feedback). \texttt{divergence} implements any per-token divergence such as reverse-KL, forward-KL, or Jensen-Shannon.}
+\label{fig:pseudocode}
+\end{figure}
+
+In the following, we provide further details on: \begin{itemize}
+    \item The gradient estimator used in our implementation (\cref{sec:gradient_estimator})
+    \item Teacher regularization (\cref{sec:teacher_regularization})
+    \item Approximating logit-distillation with the top-$K$ logits for saving GPU memory~(\cref{sec:approximate_logit_distillation})
+    \item Generalizing PPO-style policy gradient algorithms to logit-level advantages~(\cref{sec:off_policy})
+\end{itemize}
+
+To disambiguate the notation of the self-teacher, we use $q_\theta(\cdot \mid x, f) := \pi_\theta(\cdot \mid \mathrm{reprompt}(x, f))$ in the following.
+Here, \texttt{reprompt} denotes the reprompt template of the self-teacher.
+
+\subsection{Gradient Estimators}\label{sec:gradient_estimator}
+
+In this seciton, we discuss two possible gradient estimators for the KL divergence between the current policy $\pi_\theta(y \mid x)$ and the teacher policy $q_\theta(y \mid x, f)$.
+
+\paragraph{Per-token estimator.}
+
+Deriving the gradient of the SDPO loss as defined in \cref{eq:sdpo}: \begin{equation}
+    \mathcal{L}_{\mathrm{token}}(\theta) := \mathbb{E}_{y \sim \mathrm{stopgrad}(\pi_\theta(\cdot \mid x))} \left[ \sum_{t=1}^T \mathrm{KL}(\pi_\theta(\cdot \mid x, y_{<t}) \| \mathrm{stopgrad}(\pi_{\theta}(\cdot \mid x, f, y_{<t}))) \right]
+\end{equation} leads to the following estimator~(see a detailed proof in \cref{sec:gradient_estimator_proof}), which corresponds to the sum of gradients of the KL divergence at each token: \begin{equation}
+    \grad \mathcal{L}_{\text{token}}(\theta) = \mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)} \left[ \sum_{t=1}^T \mathbb E_{\hat{y}_t\sim\pi_\theta(\cdot \mid x, y_{<t})}\!\!\left[ \grad_\theta \log \pi_\theta(\hat{y}_t \mid x, y_{<t}) \cdot \log \frac{\pi_\theta(\hat{y}_t \mid x, y_{<t})}{\pi_\theta(\hat{y}_t \mid x, f, y_{<t})}\right] \right].
+\end{equation}
+This corresponds to the estimator presented in Proposition~\ref{prop:gradient_estimate}.
+This gradient estimator effectively assumes that the sampling distribution generating $y$ is fixed.
+
+\paragraph{Sequence-level estimator.}
+
+An alternative self-distillation objective minimizes the sequence-level KL divergence between student and self-teacher, i.e., \begin{align}\begin{split}
+    \mathcal{L}_{\mathrm{seq}}(\theta) := \KL{\pi_\theta}{q_\theta} &= \mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)} \left[ \log \frac{\pi_\theta(y \mid x)}{q_\theta(y \mid x, f)} \right] \\ &= \sum_{t=1}^T \mathbb E_{s_t\sim\Pi_\theta}\left[\KL{\pi_\theta(\cdot \mid s_t)}{q_\theta(\cdot \mid s_t, f)}\right],
+\end{split}\end{align} where $s_t = (x, y_{<t})$ is the prefix (``state'') at step $t$ and $\Pi_\theta$ denotes the prefix distribution under policy $\pi_\theta$.
+Estimating the gradient of this objective additionally takes into account how the choice of $y_t$ influences future states $y_{>t}$ (due to the additional dependence on $\Pi_\theta$).
+
+\citet{amini2025better} show that the corresponding gradient estimator is given by \begin{equation}
+    \grad \mathcal{L}_{\text{seq}}(\theta) = \grad \mathcal{L}_{\text{token}}(\theta) + \mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)} \left[ \sum_{t=1}^T \KL{\pi_\theta(\cdot \mid s_t)}{q_\theta(\cdot \mid s_t, f)} \grad_\theta \log \Pi_\theta(s_t) \right].
+\end{equation}
+
+The additional term of the sequence-level gradient captures how prefixes influence the self-distillation divergence of future tokens.
+We also experimented with this sequence-level gradient estimator but did not find measurable gains relative to its additional complexity.
+
+\subsection{Regularized teacher}\label{sec:teacher_regularization}
+
+In contrast to standard distillation, the teacher in SDPO changes throughout training. This bootstrapping enables the teacher to improve, but it may also lead to training instability.
+To stabilize training, we seek to prevent the teacher~$q$ from quickly diverging from the initial teacher~$\smash{q_\thetaref}$.
+We can achieve this by placing an explicit trust-region constraint on~$q$~\citep{schulman2015trust,peng2019advantage}, that is: \begin{equation}
+    \sum_t \KL{q(y_{t} \mid x, f, y_{<t})}{q_\thetaref(y_{t} \mid x, f, y_{<t})} \leq \epsilon, \quad \epsilon > 0.
+\end{equation}
+This trust-region can be implemented in two ways: \begin{enumerate}
+    \item \textbf{Explicit trust-region:} We can define the teacher as the policy closest to~$q_{\theta}$ while satisfying the trust-region constraint.
+    This teacher can be expressed as \begin{equation}
+        q(y_t \mid x, f, y_{<t}) \propto \exp\!\big((1-\alpha)\log q_\thetaref(y_t \mid x, f, y_{<t}) + \alpha \log q_\theta(y_t \mid x, f, y_{<t})\big),
+    \end{equation} with $\alpha \in (0,1)$ the inverse Lagrange multiplier for the trust-region constraint.
+    We include a full derivation in \cref{sec:trust_region_teacher}.
+    We can plug this explicitly constrained teacher directly into the SDPO objective.
+
+    \item \textbf{Exponential moving average (EMA):} Alternatively, we can stabilize the teacher's parameters directly; parameterizing $q_{\theta'}$ by $\theta'$ and updating as $\theta' \gets (1 - \alpha) \theta' + \alpha \theta$ with $\alpha \in (0,1)$.
+\end{enumerate}
+Note that each implementation has a different practical advantage:
+The EMA teacher requires additional GPU memory for $\theta'$ yet does not introduce any runtime overhead.
+In contrast, the trust-region teacher requires an additional log-prob computation with~$\smash{q_\thetaref}$ yet does not require additional GPU memory if $\thetaref$ is used for explicit KL regularization.
+
+\subsection{Approximate Logit Distillation}\label{sec:approximate_logit_distillation}
+
+To save GPU memory, we perform distillation only on the top-$K$ tokens predicted by the student:
+
+\begin{align}
+    \mathcal{L}_{\mathrm{SDPO}}(\theta) &= \sum_{t=1}^T \mathrm{KL}(\pi_\theta(\cdot \mid x, y_{<t}) \| \mathrm{stopgrad}(q_{\theta}(\cdot \mid x, f, y_{<t}))) \nonumber \\
+    &\approx \begin{multlined}[t]
+        \sum_{t=1}^T \sum_{\hat{y}_t \in \mathrm{top}_K(\pi_\theta)} \pi_\theta(\hat{y}_{t} \mid x, y_{<t}) \cdot \log \frac{\pi_\theta(\hat{y}_{t} \mid x, y_{<t})}{\mathrm{stopgrad}(q_{\theta}(\hat{y}_{t} \mid x, f, y_{<t}))} \\ + \underbrace{\Big(1 - \textstyle\sum_{\hat{y}_t \in \mathrm{top}_K(\pi_\theta)} \pi_\theta(\hat{y}_{t} \mid x, y_{<t})\Big) \cdot \log \frac{1 - \textstyle\sum_{\hat{y}_t \in \mathrm{top}_K(\pi_\theta)} \pi_\theta(\hat{y}_{t} \mid x, y_{<t})}{\mathrm{stopgrad}\Big(1 - \textstyle\sum_{\hat{y}_t \in \mathrm{top}_K(\pi_\theta)} q_\theta(\hat{y}_{t} \mid x, f, y_{<t})\Big)}}_{\text{tail}}
+    \end{multlined}
+\end{align}
+
+Here, the top-$K$ is with respect to student.
+Without top-$K$ distillation, we would have to keep two copies of logits in memory: one for teacher and student each.
+Top-$K$ distillation avoids virtually any memory overhead without impacting performance significantly, since most tokens of the vocabulary are not informative at a given time.
+
+\subsection{Off-Policy Training: Generalization to Logit-Level Losses}\label{sec:off_policy}
+
+PPO-style clipping~\citep{schulman2017proximal} with \textcolor{red}{truncated importance sampling}~\citep{yao2025offpolicy}, \textcolor{green}{clip-higher}~\citep{yu2025dapo}, \textcolor{orange}{fixed length normalization}~\citep{liu2025understanding}: \begin{equation}
+  \mathcal{L}_{\mathrm{token}}(\theta) := -\textcolor{orange}{\frac{1}{\sum_{i=1}^{G} |y_i|}} \sum_{i=1}^{G} \sum_{t=1}^{|y_i|} \textcolor{red}{\min \left( w^{\mathrm{TIS}}_{i,t}, \rho \right)} \min \left( w_{i,t} A_{i,t}, \text{clip}(w_{i,t}, 1 - \varepsilon_{\text{low}}, 1 + \textcolor{green}{\varepsilon_{\text{high}}}) A_{i,t} \right), \label{eq:baseline}
+\end{equation} with $w_{i,t} := \frac{\pi_\theta(y_{i,t} \mid x, y_{i,<t})}{\pi_\thetaold(y_{i,t} \mid x, y_{i,<t})}$, $w^{\mathrm{TIS}}_{i,t} := \frac{\pi_\thetaold(y_{i,t} \mid x, y_{i,<t})}{\pi_\thetaold^\rollout(y_{i,t} \mid x, y_{i,<t})}$, and $A_{i,t}$ denotes the per-token advantage.
+
+We extend this to a \textcolor{blue}{logit-level} loss: \begin{equation}
+  \begin{multlined}[c]
+    \mathcal{L}_{\mathrm{logit}}(\theta) := -\textcolor{orange}{\frac{1}{\sum_{i=1}^{G} |y_i|}} \sum_{i=1}^{G} \sum_{t=1}^{|y_i|} \textcolor{blue}{\sum_{\hat{y}_{i,t}}}\ \textcolor{red}{\min \left( \pi_\thetaold(\hat{y}_{i,t} \mid x, y_{i,<t}), \rho \pi_\thetaold^\rollout(\hat{y}_{i,t} \mid x, y_{i,<t}) \right)} \\ \min \left( w_{i,t}(\hat{y}_{i,t}) A_{i,t}(\hat{y}_{i,t}), \text{clip}(w_{i,t}(\hat{y}_{i,t}), 1 - \varepsilon_{\text{low}}, 1 + \textcolor{green}{\varepsilon_{\text{high}}}) A_{i,t}(\hat{y}_{i,t}) \right),
+  \end{multlined}
+\end{equation} where $\hat{y}_{i,t}$ sums over all possible tokens at position $t$ for rollout $i$ (or the $K$ most likely under $\pi_\thetaold$, cf.~\cref{sec:approximate_logit_distillation}).
+The TIS changes since we explicitly weight each logit by its probability under $\pi_\thetaold$ rather than relying on a Monte Carlo estimate of the expectation over next-token predictions.
+Here, $A_{i,t}(\hat{y}_{i,t})$ is a per-logit advantage.
+
+In our experiments for SDPO, we apply the TIS term on a token-level rather than logit-level.

@@ -1,0 +1,193 @@
+{
+   "sources" : [
+      {
+         "usage" : "toplevel",
+         "filename" : "main.tex"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "_minted/740D1880642598ABC38CB56C75E85986.highlight.minted"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "_minted/FED6437FA3B38B9BFB0B663489A9F640.highlight.minted"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "_minted/_FAD58DE7366495DB4650CFEFAC2FCD61.index.minted"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "_minted/default.style.minted"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml2026/figures/sdpo-fig-logratios-appendix-set.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml2026/figures/sdpo-fig-logratios.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml2026/figures/sdpo-fig-rlrf_new_palatino.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml2026/figures/sdpo-fig-ttt.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml2026/figures/sdpo-schematic-v5-grid-shorter.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/TTT_pass_at_k_curves.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/TTT_pass_at_k_curves_ablations.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/TTT_pass_at_k_grid.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/advantages.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/batch_size.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/by_difficulty.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/distillation.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/gae_scaling.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/gen_results.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/main.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/model_scaling.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/model_scaling_qwen25.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/run_stats.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/teacher_bootstrap.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "icml_plots/output/timing.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "main.fdb_latexmk"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "main.fls"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "main.out"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "main.ptc"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "math_commands.tex"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/TTT_pass_at_k_curves.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/TTT_pass_at_k_curves_ablations.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/TTT_pass_at_k_grid.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/advantages.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/batch_size.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/by_difficulty.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/distillation.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/gae_scaling.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/gen_results.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/main.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/model_scaling.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/model_scaling_qwen25.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/run_stats.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/teacher_bootstrap.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "plots/output/timing.pdf"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "template.bst"
+      }
+   ],
+   "spec_version" : 1,
+   "texlive_version" : "2025",
+   "process" : {
+      "compiler" : "pdflatex"
+   }
+}

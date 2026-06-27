@@ -1,0 +1,50 @@
+\section{Conclusion, Limitations, and Future Work}
+
+We introduced \textbf{Reinforcement Learning with Rich Feedback} (RLRF), a paradigm where environments provide tokenized feedback beyond scalar rewards, and argued that this removes a key information bottleneck of RLVR.
+We then proposed \textbf{Self-Distillation Policy Optimization} (SDPO), which uses the current policy as a feedback-conditioned \emph{self-teacher} and distills its corrected log-probabilities into the student.
+This leverages the model's ability to learn from context for dense credit assignment.
+We further demonstrated that SDPO can be implemented as a minimal, drop-in modification to standard RLVR pipelines.
+
+Empirically, SDPO demonstrates superior sample efficiency and wall-clock convergence compared to GRPO on reasoning tasks, even when training in standard RLVR environments without rich feedback.
+SDPO's gains grow with model scale, suggesting that the capacity for self-correction scales with the model's in-context learning capabilities.
+Moreover, we show that performing SDPO at test time on individual hard binary-reward tasks accelerates the discovery of solutions compared to strong baselines.
+
+SDPO enables learning from rich feedback in a way that is arguably closer to human cognition: utilizing precise outcomes rather than just binary rewards.
+By allowing the model to determine retrospectively how it should have acted, we demonstrate that language models can convert diverse tokenized feedback into effective self-supervision.
+
+\paragraph{Limitations.}
+Our findings show that SDPO's performance depends on a model's in-context learning ability, suggesting that SDPO is primarily applicable for RL-training stronger base models, while it can underperform GRPO on weaker models.
+Moreover, performance depends on the quality of the environment feedback. If the environment provides uninformative or misleading feedback, a model may not be able to learn from it through SDPO.
+Finally, SDPO adds a small computational overhead compared to GRPO for computing the log-probs of the retrospective model.
+While often negligible, this may be a larger overhead for smaller models with shorter generation lengths, where generation time is comparatively small.\looseness=-1
+
+\paragraph{Future Work.}
+Our work highlights several exciting directions for future research:
+\begin{itemize}
+  \item \textbf{Long-horizon and agentic settings.}
+  RLRF is particularly appealing when trajectories are long or expose information about intermediate states.
+  Evaluating SDPO in agentic environments is a natural next step.
+  \item \textbf{Training dynamics at scale.}
+  Beyond our evaluation on LiveCodeBench, it would be particularly interesting to scale SDPO to large multi-task RL training runs and further study its scaling properties with frontier base models.
+  \item \textbf{Beyond verifiable rewards.}
+  While we focused on verifiable code generation, many tasks provide textual feedback without a ground-truth verifier.
+  Investigating whether SDPO's retrospection mechanism can improve alignment in open-ended text generation or continuous-reward tasks remains an open empirical question.
+  \item \textbf{Behavioral differences in reasoning.} We observed that SDPO induces qualitatively different reasoning patterns than GRPO, notably avoiding the latter's tendency toward verbosity and superficial reasoning.
+  Future work should systematically study how individual aspects, such as the reprompt template, influence behavior.
+\end{itemize}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
